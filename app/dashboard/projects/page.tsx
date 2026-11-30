@@ -27,50 +27,51 @@ export default async function ProjectsPage() {
     <div>
       <div className={styles.pageHeader}>
         <div>
+          <div className={styles.pageEyebrow}>WORKSPACE GROUPS</div>
           <h1 className={styles.pageTitle}>Projects</h1>
           <p className={styles.pageSubtitle}>
-            Organize related AI contexts and conversations under shared initiatives.
+            Organize related AI contexts and conversations under shared engineering initiatives.
           </p>
         </div>
         <CreateProjectButton />
       </div>
 
       <div className={styles.pageContent}>
-        <div className={styles.contextList}>
-          {projects.length === 0 ? (
-            <div className={styles.emptyState}>
-              <div className={styles.emptyStateIconWrap}>
-                <FolderGit2 size={24} />
-              </div>
-              <h3 className={styles.emptyStateTitle}>No projects yet</h3>
-              <p className={styles.emptyStateText}>
-                Projects help you group multiple conversation handoffs around a single product or workflow.
-              </p>
-              <CreateProjectButton isFirst={true} />
+        {projects.length === 0 ? (
+          <div className={styles.emptyState}>
+            <div className={styles.emptyStateIconWrap}>
+              <FolderGit2 size={22} />
             </div>
-          ) : (
-            projects.map((project) => (
+            <h3 className={styles.emptyStateTitle}>No projects yet</h3>
+            <p className={styles.emptyStateText}>
+              Projects help you group multiple conversation handoffs around a single product or workflow.
+            </p>
+            <CreateProjectButton isFirst={true} />
+          </div>
+        ) : (
+          <div className={styles.matrixGrid}>
+            {projects.map((project) => (
               <div
                 key={project.id}
                 id={`project-${project.id}`}
-                className={styles.contextCard}
+                className={styles.matrixCell}
               >
-                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  <span className={styles.statIconWrap} style={{ width: 32, height: 32, borderRadius: 8 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
+                  <span className={styles.statIconWrap}>
                     <FolderGit2 size={15} />
                   </span>
                   <div className={styles.contextCardTitle}>{project.name}</div>
                 </div>
                 {project.description && (
-                  <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.5 }}>
+                  <p style={{ fontSize: 13.5, color: "var(--text-secondary)", lineHeight: 1.55 }}>
                     {project.description}
                   </p>
                 )}
                 <div className={styles.contextCardMeta}>
-                  <span className="badge badge-neutral">
-                    {project._count.conversations} conversation{project._count.conversations !== 1 ? "s" : ""}
+                  <span className="badge badge-neutral mono">
+                    {project._count.conversations} chat{project._count.conversations !== 1 ? "s" : ""}
                   </span>
-                  <span className="badge badge-accent">
+                  <span className="badge badge-accent mono">
                     {project._count.contexts} context{project._count.contexts !== 1 ? "s" : ""}
                   </span>
                 </div>
@@ -81,9 +82,9 @@ export default async function ProjectsPage() {
                   </span>
                 </div>
               </div>
-            ))
-          )}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

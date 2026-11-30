@@ -1,6 +1,6 @@
 .page {
   min-height: 100vh;
-  background: var(--bg-primary);
+  background: var(--bg-secondary);
 }
 
 .nav {
@@ -30,8 +30,8 @@
 .logoMark {
   width: 28px;
   height: 28px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #2563EB, #1D4ED8);
+  border-radius: 7px;
+  background: #0A0A0A;
   color: #FFFFFF;
   display: inline-flex;
   align-items: center;
@@ -95,7 +95,7 @@
 }
 
 .sectionIcon {
-  color: var(--accent);
+  color: var(--text-primary);
   flex-shrink: 0;
 }
 
@@ -216,8 +216,8 @@
 }
 
 .providerBtn:hover:not(:disabled) {
-  border-color: var(--accent-border);
-  background: var(--accent-dim);
+  border-color: #0A0A0A;
+  background: var(--bg-secondary);
 }
 
 .providerBtn:disabled {
@@ -228,10 +228,10 @@
 .providerIcon {
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: 7px;
   background: var(--bg-card);
   border: 1px solid var(--border);
-  color: var(--accent);
+  color: var(--text-primary);
   display: inline-flex;
   align-items: center;
   justify-content: center;

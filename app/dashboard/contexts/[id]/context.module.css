@@ -1,13 +1,12 @@
 .pageHeader {
-  padding: 24px 40px;
-  margin-bottom: 24px;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 28px 32px 20px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  background: var(--bg-card);
-  border-bottom: 1px solid var(--border);
 }
 
 .headerLeft { flex: 1; min-width: 0; }
@@ -64,8 +63,9 @@
 
 /* Content area */
 .content {
-  padding: 0 40px 48px;
-  max-width: 1280px;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 32px 48px;
 }
 
 .reuploadAlert {
@@ -164,7 +164,7 @@
 }
 
 .sectionTitleIcon {
-  color: var(--accent);
+  color: var(--text-primary);
   flex-shrink: 0;
 }
 
@@ -320,7 +320,7 @@
 .modalOverlay {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.45);
+  background: rgba(0, 0, 0, 0.45);
   backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
@@ -385,17 +385,17 @@
 }
 
 .providerItem:hover {
-  border-color: var(--accent-border);
-  background: var(--accent-dim);
+  border-color: #0A0A0A;
+  background: var(--bg-secondary);
 }
 
 .providerItemIcon {
   width: 36px;
   height: 36px;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--bg-card);
   border: 1px solid var(--border);
-  color: var(--accent);
+  color: var(--text-primary);
   display: flex;
   align-items: center;
   justify-content: center;

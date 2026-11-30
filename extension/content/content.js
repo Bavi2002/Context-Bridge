@@ -801,23 +801,23 @@
         "z-index:2147483647",
         "max-width:360px",
         "background:#FFFFFF",
-        "color:#0F172A",
+        "color:#0A0A0A",
         "padding:12px 16px",
-        "border-radius:12px",
-        "border:1px solid #CBD5E1",
-        "box-shadow:0 12px 30px rgba(15,23,42,0.14)",
+        "border-radius:8px",
+        "border:1px solid #0A0A0A",
+        "box-shadow:0 12px 30px rgba(0,0,0,0.12)",
         "font-family:-apple-system,BlinkMacSystemFont,Inter,sans-serif",
         "font-size:13px",
         "line-height:1.45",
       ].join(";");
 
       const titleEl = document.createElement("div");
-      titleEl.style.cssText = "font-weight:700;color:#2563EB;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;gap:12px;";
+      titleEl.style.cssText = "font-weight:700;color:#0A0A0A;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;gap:12px;";
       titleEl.textContent = "ContextBridge";
 
       const closeBtn = document.createElement("button");
       closeBtn.textContent = "Close";
-      closeBtn.style.cssText = "background:#F1F5F9;border:1px solid #E2E8F0;border-radius:6px;color:#475569;cursor:pointer;font-size:11px;font-weight:600;padding:2px 7px;";
+      closeBtn.style.cssText = "background:#FAFAFA;border:1px solid #E5E5E5;border-radius:5px;color:#525252;cursor:pointer;font-size:11px;font-weight:600;padding:2px 7px;";
       closeBtn.onclick = () => toast.remove();
       titleEl.appendChild(closeBtn);
 
@@ -829,7 +829,7 @@
 
       if (subMessage) {
         const subEl = document.createElement("div");
-        subEl.style.cssText = "margin-top:8px;padding:7px 9px;border-radius:8px;background:#FFFBEB;border:1px solid #FDE68A;color:#B45309;font-size:12px;font-weight:500;";
+        subEl.style.cssText = "margin-top:8px;padding:7px 9px;border-radius:6px;background:rgba(217,72,15,0.07);border:1px solid rgba(217,72,15,0.3);border-left:3px solid #D9480F;color:#0A0A0A;font-size:12px;font-weight:500;";
         subEl.textContent = subMessage;
         toast.appendChild(subEl);
       }

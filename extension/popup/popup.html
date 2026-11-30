@@ -10,8 +10,8 @@
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
       width: 360px;
       margin: 0;
-      background: #F8FAFC;
-      color: #0F172A;
+      background: #FAFAFA;
+      color: #0A0A0A;
       font-size: 13px;
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
@@ -22,13 +22,13 @@
       gap: 9px;
       padding: 13px 16px;
       background: #FFFFFF;
-      border-bottom: 1px solid #E2E8F0;
+      border-bottom: 1px solid #E5E5E5;
     }
     .logo-mark {
       width: 26px;
       height: 26px;
-      border-radius: 7px;
-      background: linear-gradient(135deg, #2563EB, #1D4ED8);
+      border-radius: 6px;
+      background: #0A0A0A;
       color: #FFFFFF;
       display: inline-flex;
       align-items: center;
@@ -39,15 +39,15 @@
       font-weight: 700;
       font-size: 14.5px;
       letter-spacing: -0.02em;
-      color: #0F172A;
+      color: #0A0A0A;
     }
     .site-badge {
       margin-left: auto;
       font-size: 11px;
       font-weight: 600;
-      background: rgba(37, 99, 235, 0.08);
-      color: #1D4ED8;
-      border: 1px solid rgba(37, 99, 235, 0.22);
+      background: #F5F5F5;
+      color: #0A0A0A;
+      border: 1px solid #E5E5E5;
       padding: 2px 9px;
       border-radius: 999px;
     }
@@ -56,14 +56,14 @@
     }
     .card-box {
       background: #FFFFFF;
-      border: 1px solid #E2E8F0;
-      border-radius: 10px;
+      border: 1px solid #E5E5E5;
+      border-radius: 8px;
       padding: 12px;
       margin-bottom: 12px;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
     }
     .status {
-      border-radius: 10px;
+      border-radius: 8px;
       padding: 11px 12px;
       margin-bottom: 12px;
       font-size: 12.5px;
@@ -71,25 +71,32 @@
       align-items: flex-start;
       gap: 9px;
       line-height: 1.45;
-      border: 1px solid #E2E8F0;
+      border: 1px solid #E5E5E5;
       background: #FFFFFF;
-      color: #475569;
+      color: #525252;
     }
     .status svg { flex-shrink: 0; margin-top: 1px; }
     .status.detected {
-      color: #15803D;
-      border-color: #BBF7D0;
-      background: #F0FDF4;
+      color: #0A0A0A;
+      border-color: #D4D4D4;
+      background: #FFFFFF;
+    }
+    .status.detected svg {
+      color: #D9480F;
     }
     .status.saved {
-      color: #1D4ED8;
-      border-color: #BFDBFE;
-      background: #EFF6FF;
+      color: #0A0A0A;
+      border-color: #0A0A0A;
+      background: #FFFFFF;
+    }
+    .status.saved svg {
+      color: #D9480F;
     }
     .status.warn {
-      color: #92400E;
-      border-color: #FDE68A;
-      background: #FFFBEB;
+      color: #0A0A0A;
+      border-color: rgba(217, 72, 15, 0.35);
+      border-left: 3px solid #D9480F;
+      background: rgba(217, 72, 15, 0.06);
       flex-direction: column;
       gap: 5px;
     }
@@ -103,7 +110,7 @@
       align-items: center;
       gap: 6px;
       font-weight: 600;
-      color: #B45309;
+      color: #D9480F;
     }
     .field-label {
       display: block;
@@ -111,30 +118,30 @@
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.05em;
-      color: #64748B;
+      color: #737373;
       margin-bottom: 5px;
     }
     .select {
       width: 100%;
       padding: 8px 30px 8px 10px;
-      border-radius: 8px;
-      border: 1px solid #CBD5E1;
+      border-radius: 6px;
+      border: 1px solid #D4D4D4;
       background: #FFFFFF;
-      color: #0F172A;
+      color: #0A0A0A;
       font-family: inherit;
       font-size: 12.5px;
       font-weight: 500;
       margin-bottom: 11px;
       appearance: none;
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23525252' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
       background-repeat: no-repeat;
       background-position: right 10px center;
       cursor: pointer;
     }
     .select:focus {
       outline: none;
-      border-color: #2563EB;
-      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+      border-color: #0A0A0A;
+      box-shadow: 0 0 0 3px rgba(10, 10, 10, 0.08);
     }
     .btn {
       display: inline-flex;
@@ -143,7 +150,7 @@
       gap: 7px;
       width: 100%;
       padding: 9px 12px;
-      border-radius: 8px;
+      border-radius: 6px;
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
@@ -153,20 +160,21 @@
       margin-bottom: 8px;
     }
     .btn-primary {
-      background: #2563EB;
+      background: #0A0A0A;
       color: #FFFFFF;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+      border-color: #0A0A0A;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
     }
-    .btn-primary:hover:not(:disabled) { background: #1D4ED8; }
+    .btn-primary:hover:not(:disabled) { background: #262626; border-color: #262626; }
     .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
     .btn-secondary {
       background: #FFFFFF;
-      color: #0F172A;
-      border-color: #CBD5E1;
+      color: #0A0A0A;
+      border-color: #D4D4D4;
     }
     .btn-secondary:hover:not(:disabled) {
-      background: #F1F5F9;
-      border-color: #94A3B8;
+      background: #F5F5F5;
+      border-color: #0A0A0A;
     }
     .btn-row {
       display: grid;
@@ -175,19 +183,19 @@
     }
     .meta-line {
       font-size: 12.5px;
-      color: #475569;
+      color: #525252;
       margin-bottom: 10px;
       background: #FFFFFF;
-      border: 1px solid #E2E8F0;
+      border: 1px solid #E5E5E5;
       border-radius: 8px;
       padding: 8px 10px;
     }
-    .meta-line strong { color: #0F172A; }
+    .meta-line strong { color: #0A0A0A; }
     .file-list {
       margin: 2px 0 0 16px;
       padding: 0;
       font-size: 12px;
-      color: #78350F;
+      color: #0A0A0A;
     }
     .file-list li { margin-bottom: 2px; }
     .spinner {
@@ -203,10 +211,10 @@
     .footer {
       padding: 10px 16px;
       background: #FFFFFF;
-      border-top: 1px solid #E2E8F0;
+      border-top: 1px solid #E5E5E5;
       text-align: center;
       font-size: 11px;
-      color: #64748B;
+      color: #737373;
       display: flex;
       align-items: center;
       justify-content: space-between;

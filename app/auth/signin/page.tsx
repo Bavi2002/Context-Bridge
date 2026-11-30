@@ -3,6 +3,7 @@ import { useState, Suspense } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { Layers } from "lucide-react";
 import styles from "../auth.module.css";
 
 function SignInContent() {
@@ -43,7 +44,7 @@ function SignInContent() {
     <div className={styles.page}>
       <div className={styles.card}>
         <Link href="/" className={styles.logo}>
-          <span className={styles.logoMark}>⬡</span> ContextBridge
+          <span className={styles.logoMark}><Layers size={15} /></span> ContextBridge
         </Link>
         <h1 className={styles.title}>Welcome back</h1>
         <p className={styles.subtitle}>Sign in to continue your AI contexts</p>

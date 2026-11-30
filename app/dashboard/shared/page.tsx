@@ -14,15 +14,16 @@ export default async function SharedPage() {
     },
   });
 
-  const baseUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
+  const baseUrl = process.env.NEXTAUTH_URL || "https://context-bridge-blue.vercel.app";
 
   return (
     <div>
       <div className={styles.pageHeader}>
         <div>
-          <h1 className={styles.pageTitle}>Shared Contexts</h1>
+          <div className={styles.pageEyebrow}>PUBLIC HANDOFFS</div>
+          <h1 className={styles.pageTitle}>Shared Links</h1>
           <p className={styles.pageSubtitle}>
-            Manage public links for sharing portable AI context snapshots.
+            Manage read-only links for sharing portable AI context snapshots with collaborators.
           </p>
         </div>
       </div>
@@ -31,61 +32,67 @@ export default async function SharedPage() {
         {sharedContexts.length === 0 ? (
           <div className={styles.emptyState}>
             <div className={styles.emptyStateIconWrap}>
-              <Share2 size={24} />
+              <Share2 size={22} />
             </div>
-            <h3 className={styles.emptyStateTitle}>No shared contexts</h3>
+            <h3 className={styles.emptyStateTitle}>No shared links yet</h3>
             <p className={styles.emptyStateText}>
-              Share any saved context from the viewer to generate a clean, read-only handoff link.
+              Share any saved context from the editor to generate a clean, read-only handoff URL.
             </p>
-            <Link href="/dashboard/contexts" className="btn btn-primary">
-              <Layers size={15} />
-              Browse contexts
+            <Link href="/dashboard/contexts" className="btn btn-primary btn-sm">
+              <Layers size={14} />
+              Browse Contexts
             </Link>
           </div>
         ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {sharedContexts.map((sc) => (
-              <div
-                key={sc.id}
-                className="card"
-                style={{
-                  padding: "16px 20px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 16,
-                  flexWrap: "wrap",
-                }}
-              >
-                <div style={{ flex: 1, minWidth: 220 }}>
-                  <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 4 }}>
-                    {sc.context.title}
+          <div className={styles.ledgerCard}>
+            <div className={styles.ledgerHeader}>
+              <span className={styles.ledgerTitle}>Active Share Tokens</span>
+              <span className="mono" style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
+                {sharedContexts.length} LINK{sharedContexts.length !== 1 ? "S" : ""}
+              </span>
+            </div>
+
+            <div>
+              {sharedContexts.map((sc) => (
+                <div key={sc.id} className={styles.ledgerRow}>
+                  <div className={styles.ledgerRowLeft}>
+                    <span className={styles.ledgerGlyph}>
+                      <Share2 size={14} />
+                    </span>
+                    <div className={styles.ledgerRowMain}>
+                      <div className={styles.ledgerRowTitle}>{sc.context.title}</div>
+                      <div
+                        className="mono"
+                        style={{
+                          fontSize: 12,
+                          color: "var(--text-muted)",
+                          marginTop: 2,
+                          wordBreak: "break-all",
+                        }}
+                      >
+                        {baseUrl}/shared/{sc.token}
+                      </div>
+                    </div>
                   </div>
-                  <div
-                    className="mono"
-                    style={{
-                      fontSize: 12.5,
-                      color: "var(--text-muted)",
-                      wordBreak: "break-all",
-                    }}
-                  >
-                    {baseUrl}/shared/{sc.token}
+
+                  <div className={styles.ledgerRowRight}>
+                    <span className="badge badge-neutral mono">
+                      <Eye size={12} />
+                      {sc.viewCount} views
+                    </span>
+                    <a
+                      href={`/shared/${sc.token}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-secondary btn-sm"
+                    >
+                      Open
+                      <ExternalLink size={13} />
+                    </a>
                   </div>
                 </div>
-                <span className="badge badge-neutral">
-                  <Eye size={12} />
-                  {sc.viewCount} views
-                </span>
-                <a
-                  href={`/shared/${sc.token}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn btn-secondary btn-sm"
-                >
-                  Open
-                  <ExternalLink size={13} />
-                </a>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         )}
       </div>

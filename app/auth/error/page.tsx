@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Layers } from "lucide-react";
 import styles from "../auth.module.css";
 
 export default function AuthErrorPage() {
@@ -6,7 +7,7 @@ export default function AuthErrorPage() {
     <div className={styles.page}>
       <div className={styles.card}>
         <Link href="/" className={styles.logo}>
-          <span className={styles.logoMark}>⬡</span> ContextBridge
+          <span className={styles.logoMark}><Layers size={15} /></span> ContextBridge
         </Link>
         <h1 className={styles.title}>Authentication Error</h1>
         <p className={styles.subtitle}>

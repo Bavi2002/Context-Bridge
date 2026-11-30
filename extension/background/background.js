@@ -13,7 +13,7 @@ function updateBadgeForTab(tabId, rawUrl) {
 }
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.action.setBadgeBackgroundColor({ color: "#2563EB" });
+  chrome.action.setBadgeBackgroundColor({ color: "#0A0A0A" });
 });
 
 chrome.tabs.onActivated.addListener(async ({ tabId }) => {

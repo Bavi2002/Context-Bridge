@@ -31,6 +31,7 @@ export default function SettingsPage() {
     <div>
       <div className={dashStyles.pageHeader}>
         <div>
+          <div className={dashStyles.pageEyebrow}>ACCOUNT &amp; COMPLIANCE</div>
           <h1 className={dashStyles.pageTitle}>Settings</h1>
           <p className={dashStyles.pageSubtitle}>
             Manage your account profile, AI context processing, extension setup, and privacy policies.

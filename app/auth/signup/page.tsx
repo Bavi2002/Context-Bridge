@@ -3,6 +3,7 @@ import { useState } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { Layers } from "lucide-react";
 import styles from "../auth.module.css";
 
 export default function SignUpPage() {
@@ -51,7 +52,7 @@ export default function SignUpPage() {
     <div className={styles.page}>
       <div className={styles.card}>
         <Link href="/" className={styles.logo}>
-          <span className={styles.logoMark}>⬡</span> ContextBridge
+          <span className={styles.logoMark}><Layers size={15} /></span> ContextBridge
         </Link>
         <h1 className={styles.title}>Create your account</h1>
         <p className={styles.subtitle}>Start carrying your AI context across providers</p>

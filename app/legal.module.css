@@ -1,6 +1,6 @@
 .page {
   min-height: 100vh;
-  background: var(--bg-primary);
+  background: var(--bg-secondary);
   display: flex;
   flex-direction: column;
 }
@@ -39,8 +39,8 @@
 .logoMark {
   width: 28px;
   height: 28px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #2563EB, #1D4ED8);
+  border-radius: 7px;
+  background: #0A0A0A;
   color: #FFFFFF;
   display: inline-flex;
   align-items: center;
