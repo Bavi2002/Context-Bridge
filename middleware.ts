@@ -8,20 +8,23 @@ export default NextAuth(authConfig).auth((req) => {
   const res = NextResponse.next();
 
   // Add CORS for Chrome Extension API calls
+  const corsHeaders = new Headers();
   if (pathname.startsWith("/api/")) {
     const origin = req.headers.get("origin");
     if (origin && origin.startsWith("chrome-extension://")) {
-      res.headers.set("Access-Control-Allow-Origin", origin);
-      res.headers.set("Access-Control-Allow-Credentials", "true");
-      res.headers.set("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-      res.headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
+      corsHeaders.set("Access-Control-Allow-Origin", origin);
+      corsHeaders.set("Access-Control-Allow-Credentials", "true");
+      corsHeaders.set("Access-Control-Allow-Methods", "GET,POST,PATCH,OPTIONS");
+      corsHeaders.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
     }
   }
 
-  // Handle CORS preflight explicitly if needed in middleware
+  // Handle CORS preflight directly so routes without an OPTIONS handler don't return 405
   if (req.method === "OPTIONS" && pathname.startsWith("/api/")) {
-    return res;
+    return new NextResponse(null, { status: 204, headers: corsHeaders });
   }
+
+  corsHeaders.forEach((value, key) => res.headers.set(key, value));
 
   // Protect dashboard routes
   if (pathname.startsWith("/dashboard")) {

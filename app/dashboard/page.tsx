@@ -1,6 +1,16 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
+import {
+  Layers,
+  MessageSquareText,
+  Share2,
+  FolderGit2,
+  Plus,
+  ArrowRight,
+  Clock,
+} from "lucide-react";
+import { ProviderBadge } from "./components/ProviderIcon";
 import styles from "./dashboard.module.css";
 
 function timeAgo(date: Date): string {
@@ -15,20 +25,11 @@ function timeAgo(date: Date): string {
   return new Date(date).toLocaleDateString();
 }
 
-const AI_ICONS: Record<string, string> = {
-  chatgpt: "🟢",
-  claude: "🟠",
-  gemini: "🔵",
-  grok: "⚫",
-  other: "🔘",
-  unknown: "🔘",
-};
-
 export default async function DashboardPage() {
   const session = await auth();
   const userId = session!.user!.id!;
 
-  const [contexts, projectCount, sharedCount] = await Promise.all([
+  const [contexts, totalContextsCount, projectCount, sharedCount] = await Promise.all([
     prisma.context.findMany({
       where: { userId },
       orderBy: { updatedAt: "desc" },
@@ -38,6 +39,7 @@ export default async function DashboardPage() {
         project: { select: { name: true } },
       },
     }),
+    prisma.context.count({ where: { userId } }),
     prisma.project.count({ where: { userId } }),
     prisma.sharedContext.count({ where: { userId } }),
   ]);
@@ -56,14 +58,15 @@ export default async function DashboardPage() {
       <div className={styles.pageHeader}>
         <div>
           <h1 className={styles.pageTitle}>
-            {greeting()}, {firstName} 👋
+            {greeting()}, {firstName}
           </h1>
           <p className={styles.pageSubtitle}>
-            Your AI contexts are ready to travel.
+            Manage extracted AI conversations and transfer complete context seamlessly.
           </p>
         </div>
         <Link href="/dashboard/contexts/new" id="new-context-btn" className="btn btn-primary">
-          + New Context
+          <Plus size={16} />
+          New Context
         </Link>
       </div>
 
@@ -71,24 +74,43 @@ export default async function DashboardPage() {
         {/* Stats */}
         <div className={styles.statsGrid}>
           <div className={styles.statCard}>
-            <div className={styles.statIcon}>⬡</div>
-            <div className={styles.statValue}>{contexts.length}</div>
-            <div className={styles.statLabel}>Total Contexts</div>
+            <div>
+              <div className={styles.statValue}>{totalContextsCount}</div>
+              <div className={styles.statLabel}>Total Contexts</div>
+            </div>
+            <div className={styles.statIconWrap}>
+              <Layers size={18} />
+            </div>
           </div>
+
           <div className={styles.statCard}>
-            <div className={styles.statIcon}>💬</div>
-            <div className={styles.statValue}>{contexts.length}</div>
-            <div className={styles.statLabel}>Saved Conversations</div>
+            <div>
+              <div className={styles.statValue}>{totalContextsCount}</div>
+              <div className={styles.statLabel}>Saved Conversations</div>
+            </div>
+            <div className={styles.statIconWrap}>
+              <MessageSquareText size={18} />
+            </div>
           </div>
+
           <div className={styles.statCard}>
-            <div className={styles.statIcon}>🔗</div>
-            <div className={styles.statValue}>{sharedCount}</div>
-            <div className={styles.statLabel}>Shared Contexts</div>
+            <div>
+              <div className={styles.statValue}>{sharedCount}</div>
+              <div className={styles.statLabel}>Shared Links</div>
+            </div>
+            <div className={styles.statIconWrap}>
+              <Share2 size={18} />
+            </div>
           </div>
+
           <div className={styles.statCard}>
-            <div className={styles.statIcon}>◫</div>
-            <div className={styles.statValue}>{projectCount}</div>
-            <div className={styles.statLabel}>Projects</div>
+            <div>
+              <div className={styles.statValue}>{projectCount}</div>
+              <div className={styles.statLabel}>Projects</div>
+            </div>
+            <div className={styles.statIconWrap}>
+              <FolderGit2 size={18} />
+            </div>
           </div>
         </div>
 
@@ -96,25 +118,36 @@ export default async function DashboardPage() {
         <div className={styles.sectionHeader}>
           <h2 className={styles.sectionTitle}>Recent Contexts</h2>
           <Link href="/dashboard/contexts" className="btn btn-ghost btn-sm">
-            View all →
+            View all
+            <ArrowRight size={14} />
           </Link>
         </div>
 
         <div className={styles.contextList}>
           {contexts.length === 0 ? (
             <div className={styles.emptyState}>
-              <div className={styles.emptyStateIcon}>⬡</div>
+              <div className={styles.emptyStateIconWrap}>
+                <Layers size={24} />
+              </div>
               <h3 className={styles.emptyStateTitle}>No contexts yet</h3>
               <p className={styles.emptyStateText}>
-                Import your first AI conversation to get started.
+                Capture a conversation via the Chrome extension or paste a chat transcript to create your first portable context.
               </p>
               <Link href="/dashboard/contexts/new" className="btn btn-primary">
-                + Create your first context
+                <Plus size={16} />
+                Create your first context
               </Link>
             </div>
           ) : (
             contexts.map((ctx) => {
               const sourceAI = ctx.conversation?.sourceAI || "unknown";
+              const comprPct =
+                ctx.tokensOriginal > 0
+                  ? Math.max(
+                      0,
+                      Math.round(((ctx.tokensOriginal - ctx.tokensCompressed) / ctx.tokensOriginal) * 100)
+                    )
+                  : 0;
               return (
                 <Link
                   key={ctx.id}
@@ -124,16 +157,17 @@ export default async function DashboardPage() {
                 >
                   <div className={styles.contextCardTitle}>{ctx.title}</div>
                   <div className={styles.contextCardMeta}>
-                    <span className="badge badge-neutral">
-                      {AI_ICONS[sourceAI]} {sourceAI.charAt(0).toUpperCase() + sourceAI.slice(1)}
-                    </span>
-                    {ctx.project && (
-                      <span className="badge badge-accent">{ctx.project.name}</span>
-                    )}
+                    <ProviderBadge provider={sourceAI} />
+                    {ctx.project && <span className="badge badge-accent">{ctx.project.name}</span>}
                     <span className="badge badge-neutral">v{ctx.currentVersion}</span>
+                    {comprPct > 0 && <span className="badge badge-success">{comprPct}% compressed</span>}
                   </div>
-                  <div className={styles.contextCardTime}>
-                    Updated {timeAgo(ctx.updatedAt)}
+                  <div className={styles.contextCardFooter}>
+                    <span className={styles.contextCardTime}>
+                      <Clock size={12} />
+                      Updated {timeAgo(ctx.updatedAt)}
+                    </span>
+                    <ArrowRight size={14} />
                   </div>
                 </Link>
               );

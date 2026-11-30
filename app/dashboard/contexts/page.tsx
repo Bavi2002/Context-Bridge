@@ -1,11 +1,9 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
+import { Layers, Plus, Clock, ArrowRight } from "lucide-react";
+import { ProviderBadge } from "../components/ProviderIcon";
 import styles from "../dashboard.module.css";
-
-const AI_ICONS: Record<string, string> = {
-  chatgpt: "🟢", claude: "🟠", gemini: "🔵", grok: "⚫", other: "🔘", unknown: "🔘",
-};
 
 function timeAgo(date: Date): string {
   const diff = Date.now() - new Date(date).getTime();
@@ -36,11 +34,12 @@ export default async function ContextsPage() {
         <div>
           <h1 className={styles.pageTitle}>Contexts</h1>
           <p className={styles.pageSubtitle}>
-            {contexts.length} context{contexts.length !== 1 ? "s" : ""} saved
+            {contexts.length} saved context{contexts.length !== 1 ? "s" : ""} ready for handoff
           </p>
         </div>
         <Link href="/dashboard/contexts/new" id="new-context-btn" className="btn btn-primary">
-          + New Context
+          <Plus size={16} />
+          New Context
         </Link>
       </div>
 
@@ -48,21 +47,28 @@ export default async function ContextsPage() {
         <div className={styles.contextList}>
           {contexts.length === 0 ? (
             <div className={styles.emptyState}>
-              <div className={styles.emptyStateIcon}>⬡</div>
+              <div className={styles.emptyStateIconWrap}>
+                <Layers size={24} />
+              </div>
               <h3 className={styles.emptyStateTitle}>No contexts yet</h3>
               <p className={styles.emptyStateText}>
-                Import your first AI conversation to get started.
+                Import your first AI conversation to extract requirements, decisions, and code.
               </p>
               <Link href="/dashboard/contexts/new" className="btn btn-primary">
-                + Create your first context
+                <Plus size={16} />
+                Create your first context
               </Link>
             </div>
           ) : (
             contexts.map((ctx) => {
               const sourceAI = ctx.conversation?.sourceAI || "unknown";
-              const comprPct = ctx.tokensOriginal > 0
-                ? Math.round(((ctx.tokensOriginal - ctx.tokensCompressed) / ctx.tokensOriginal) * 100)
-                : 0;
+              const comprPct =
+                ctx.tokensOriginal > 0
+                  ? Math.max(
+                      0,
+                      Math.round(((ctx.tokensOriginal - ctx.tokensCompressed) / ctx.tokensOriginal) * 100)
+                    )
+                  : 0;
               return (
                 <Link
                   key={ctx.id}
@@ -72,14 +78,18 @@ export default async function ContextsPage() {
                 >
                   <div className={styles.contextCardTitle}>{ctx.title}</div>
                   <div className={styles.contextCardMeta}>
-                    <span className="badge badge-neutral">
-                      {AI_ICONS[sourceAI]} {sourceAI.charAt(0).toUpperCase() + sourceAI.slice(1)}
-                    </span>
+                    <ProviderBadge provider={sourceAI} />
                     {ctx.project && <span className="badge badge-accent">{ctx.project.name}</span>}
                     <span className="badge badge-neutral">v{ctx.currentVersion}</span>
                     {comprPct > 0 && <span className="badge badge-success">{comprPct}% compressed</span>}
                   </div>
-                  <div className={styles.contextCardTime}>Updated {timeAgo(ctx.updatedAt)}</div>
+                  <div className={styles.contextCardFooter}>
+                    <span className={styles.contextCardTime}>
+                      <Clock size={12} />
+                      Updated {timeAgo(ctx.updatedAt)}
+                    </span>
+                    <ArrowRight size={14} />
+                  </div>
                 </Link>
               );
             })

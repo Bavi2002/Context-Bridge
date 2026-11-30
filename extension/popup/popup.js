@@ -1,156 +1,346 @@
-const APP_URL = "https://context-bridge-blue.vercel.app"; // Change to production URL when deployed
+const APP_URL = "https://context-bridge-blue.vercel.app";
 
 const SUPPORTED_SITES = {
-  "chatgpt.com": "ChatGPT",
-  "claude.ai": "Claude",
-  "gemini.google.com": "Gemini",
-  "grok.com": "Grok",
+  "chatgpt.com": { name: "ChatGPT", key: "chatgpt", url: "https://chatgpt.com" },
+  "claude.ai": { name: "Claude", key: "claude", url: "https://claude.ai" },
+  "gemini.google.com": { name: "Gemini", key: "gemini", url: "https://gemini.google.com" },
+  "grok.com": { name: "Grok", key: "grok", url: "https://grok.com" },
 };
 
-function showElement(id) {
-  document.getElementById(id).style.display = "block";
+let currentContextId = null;
+let currentMode = "full";
+let currentReuploadFiles = [];
+
+function showElement(id, display = "block") {
+  document.getElementById(id).style.display = display;
 }
 
-function hideAll() {
-  ["not-supported", "no-auth", "ready-state", "saved-state"].forEach(
-    (id) => (document.getElementById(id).style.display = "none")
+function hideElement(id) {
+  document.getElementById(id).style.display = "none";
+}
+
+function hideAllStates() {
+  ["not-supported", "no-auth", "ready-state", "saved-state", "error-banner"].forEach(
+    (id) => hideElement(id)
   );
 }
 
+function showError(msg) {
+  document.getElementById("error-text").textContent = msg;
+  showElement("error-banner", "flex");
+}
+
+function clearError() {
+  hideElement("error-banner");
+}
+
+async function fetchGeneratedPrompt(contextId, provider, mode) {
+  const res = await fetch(`${APP_URL}/api/contexts/${contextId}/generate-prompt`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ provider, mode }),
+  });
+  if (!res.ok) {
+    throw new Error("Failed to generate continuation prompt.");
+  }
+  const data = await res.json();
+  return data.prompt;
+}
+
+function renderReuploadWarning(files) {
+  const listEl = document.getElementById("reupload-file-list");
+  listEl.innerHTML = "";
+  if (!Array.isArray(files) || files.length === 0) {
+    hideElement("reupload-warning");
+    return;
+  }
+  files.forEach((f) => {
+    const li = document.createElement("li");
+    const name = typeof f === "string" ? f : f.filename;
+    const type = typeof f === "object" && f.fileType ? ` (${f.fileType})` : "";
+    li.textContent = `${name}${type}`;
+    listEl.appendChild(li);
+  });
+  showElement("reupload-warning", "flex");
+}
+
 async function init() {
-  hideAll();
+  hideAllStates();
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const url = new URL(tab.url);
-  const hostname = url.hostname;
+  let siteEntry = null;
+  try {
+    const url = new URL(tab?.url || "");
+    siteEntry = Object.entries(SUPPORTED_SITES).find(([host]) =>
+      url.hostname.includes(host)
+    )?.[1];
+  } catch {}
 
-  // Check if supported site
-  const siteName = Object.entries(SUPPORTED_SITES).find(([host]) =>
-    hostname.includes(host)
-  )?.[1];
-
-  if (!siteName) {
+  if (!siteEntry) {
     showElement("not-supported");
     return;
   }
 
-  document.getElementById("site-badge").textContent = siteName;
+  document.getElementById("site-badge").textContent = siteEntry.name;
+  document.getElementById("target-ai").value = siteEntry.key;
 
-  // Check auth state via NextAuth session endpoint
   try {
     const res = await fetch(`${APP_URL}/api/auth/session`, { credentials: "include" });
+    if (!res.ok) {
+      showElement("no-auth");
+      return;
+    }
     const session = await res.json();
     if (!session || !session.user) {
       showElement("no-auth");
       return;
     }
-  } catch (err) {
+  } catch {
+    showError("Cannot connect to ContextBridge service. Please check your internet connection.");
     showElement("no-auth");
     return;
+  }
+
+  try {
+    const preview = await getConversationFromTab(tab.id);
+    if (preview?.text) {
+      const fileCount = preview.detectedFiles?.length || 0;
+      const msgCount = preview.messageCount || 0;
+      const fileText = fileCount > 0 ? ` · ${fileCount} file${fileCount > 1 ? "s" : ""} detected` : "";
+      document.getElementById("detected-summary").textContent =
+        `${msgCount} turn${msgCount !== 1 ? "s" : ""} (${preview.charCount.toLocaleString()} chars)${fileText}`;
+    } else {
+      document.getElementById("detected-summary").textContent = "Ready (new or empty chat)";
+    }
+  } catch {
+    document.getElementById("detected-summary").textContent = "AI page ready";
+  }
+
+  const { lastContextId } = await chrome.storage.local.get("lastContextId");
+  if (lastContextId) {
+    currentContextId = lastContextId;
+    showElement("quick-paste-wrap");
+  } else {
+    hideElement("quick-paste-wrap");
   }
 
   showElement("ready-state");
 }
 
-// Sign in button
+document.getElementById("open-dashboard-btn").addEventListener("click", () => {
+  chrome.tabs.create({ url: `${APP_URL}/dashboard` });
+});
+
 document.getElementById("signin-btn").addEventListener("click", () => {
   chrome.tabs.create({ url: `${APP_URL}/auth/signin` });
 });
 
-// Save button
 document.getElementById("save-btn").addEventListener("click", async () => {
+  clearError();
   const btn = document.getElementById("save-btn");
-  btn.innerHTML = '<span class="spinner"></span> Capturing...';
+  const mode = document.getElementById("capture-mode").value || "full";
+  currentMode = mode;
+
+  btn.innerHTML = '<span class="spinner"></span> Extracting &amp; Analyzing...';
   btn.disabled = true;
 
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const response = await getConversationFromTab(tab.id);
 
-    // Ask content script for conversation text
-    let response;
-    try {
-      response = await chrome.tabs.sendMessage(tab.id, { action: "getConversation" });
-    } catch (err) {
-      // Content script not loaded (e.g. ghost tab), inject it manually
-      await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        files: ["content/content.js"],
-      });
-      // Wait a tiny bit for it to initialize
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      response = await chrome.tabs.sendMessage(tab.id, { action: "getConversation" });
-    }
-
-    if (!response?.text) {
-      btn.innerHTML = "⚠️ Could not read conversation";
+    if (!response?.text || response.text.trim().length < 10) {
+      showError("Could not read enough conversation text from this page.");
+      btn.textContent = "Save & Extract Context";
       btn.disabled = false;
       return;
     }
 
-    const { authToken } = await chrome.storage.local.get("authToken");
-
-    // Determine source AI from URL
     const url = new URL(tab.url);
-    const hostname = url.hostname;
-    let sourceAI = "other";
-    if (hostname.includes("chatgpt.com")) sourceAI = "chatgpt";
-    else if (hostname.includes("claude.ai")) sourceAI = "claude";
-    else if (hostname.includes("gemini.google.com")) sourceAI = "gemini";
-    else if (hostname.includes("grok.com")) sourceAI = "grok";
+    const matched = Object.entries(SUPPORTED_SITES).find(([host]) =>
+      url.hostname.includes(host)
+    )?.[1];
+    const sourceAI = matched?.key || "other";
+    const contextTitle = (tab.title || `${sourceAI} conversation`).slice(0, 180);
 
-    // Get page title as context name
-    const contextTitle = tab.title || `${sourceAI} conversation`;
-
-    // Send to API
     const res = await fetch(`${APP_URL}/api/contexts/analyze`, {
       method: "POST",
       credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         title: contextTitle,
         sourceAI,
         rawText: response.text,
+        mode,
+        detectedFiles: response.detectedFiles || [],
       }),
     });
 
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      btn.innerHTML = "⚠️ Save failed. Try again.";
+      showError(data.error || "Analysis failed. Please try again.");
+      btn.textContent = "Save & Extract Context";
       btn.disabled = false;
       return;
     }
 
-    const data = await res.json();
+    currentContextId = data.context.id;
+    const uploadedFiles = (data.context.structured?.uploaded_files || []).filter(
+      (f) => f.reuploadRequired !== false
+    );
+    currentReuploadFiles = uploadedFiles;
 
-    hideAll();
+    await chrome.storage.local.set({ lastContextId: currentContextId, lastContextMode: mode });
+
+    hideAllStates();
     showElement("saved-state");
-    document.getElementById("saved-context-name").innerHTML =
-      `Context: <strong>${data.context.title}</strong>`;
+    document.getElementById("saved-context-name").textContent = data.context.title;
+    renderReuploadWarning(uploadedFiles);
 
-    // Store saved context ID
-    await chrome.storage.local.set({ lastContextId: data.context.id });
+    btn.textContent = "Save & Extract Context";
+    btn.disabled = false;
   } catch (err) {
-    btn.innerHTML = "⚠️ Error. Check connection.";
+    showError("Network or extraction error. Check your server connection.");
+    btn.textContent = "Save & Extract Context";
     btn.disabled = false;
     console.error("ContextBridge save error:", err);
   }
 });
 
-// Open app button
-document.getElementById("open-app-btn").addEventListener("click", async () => {
-  const { lastContextId } = await chrome.storage.local.get("lastContextId");
-  const url = lastContextId
-    ? `${APP_URL}/dashboard/contexts/${lastContextId}`
+document.getElementById("open-auto-paste-btn").addEventListener("click", async () => {
+  clearError();
+  if (!currentContextId) return;
+  const target = document.getElementById("target-ai").value;
+  const btn = document.getElementById("open-auto-paste-btn");
+  btn.disabled = true;
+  btn.textContent = "Preparing handoff...";
+
+  try {
+    const promptObj = await fetchGeneratedPrompt(currentContextId, target, currentMode);
+    const targetInfo = Object.values(SUPPORTED_SITES).find((s) => s.key === target);
+    const targetUrl = targetInfo?.url;
+
+    if (!targetUrl) {
+      await navigator.clipboard.writeText(promptObj.content);
+      btn.textContent = "Copied Universal Prompt";
+      setTimeout(() => {
+        btn.textContent = "Open & Auto-Paste Prompt";
+        btn.disabled = false;
+      }, 2000);
+      return;
+    }
+
+    const transferId = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    await chrome.storage.local.set({
+      [`cb_transfer_${transferId}`]: {
+        prompt: promptObj.content,
+        reuploadFiles: promptObj.reuploadFiles || currentReuploadFiles,
+        createdAt: Date.now(),
+      },
+    });
+
+    chrome.tabs.create({ url: `${targetUrl}?cb_transfer=${transferId}` });
+  } catch (err) {
+    showError(err.message || "Could not prepare auto-paste.");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Open & Auto-Paste Prompt";
+  }
+});
+
+document.getElementById("copy-prompt-btn").addEventListener("click", async () => {
+  clearError();
+  if (!currentContextId) return;
+  const target = document.getElementById("target-ai").value;
+  const btn = document.getElementById("copy-prompt-btn");
+  try {
+    const promptObj = await fetchGeneratedPrompt(currentContextId, target, currentMode);
+    await navigator.clipboard.writeText(promptObj.content);
+    btn.textContent = "Copied";
+    setTimeout(() => {
+      btn.textContent = "Copy Prompt";
+    }, 2000);
+  } catch (err) {
+    showError(err.message || "Copy failed.");
+  }
+});
+
+async function pasteContextIntoActiveTab(contextId, mode) {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const url = new URL(tab.url);
+  const matched = Object.entries(SUPPORTED_SITES).find(([host]) =>
+    url.hostname.includes(host)
+  )?.[1];
+  const provider = matched?.key || "universal";
+  const promptObj = await fetchGeneratedPrompt(contextId, provider, mode);
+
+  try {
+    const res = await chrome.tabs.sendMessage(tab.id, {
+      action: "pastePrompt",
+      prompt: promptObj.content,
+      reuploadFiles: promptObj.reuploadFiles || [],
+    });
+    if (!res?.ok) throw new Error(res?.error || "Paste failed");
+  } catch {
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ["content/content.js"],
+    });
+    await new Promise((r) => setTimeout(r, 120));
+    const res = await chrome.tabs.sendMessage(tab.id, {
+      action: "pastePrompt",
+      prompt: promptObj.content,
+      reuploadFiles: promptObj.reuploadFiles || [],
+    });
+    if (!res?.ok) throw new Error(res?.error || "Could not paste into chat input");
+  }
+}
+
+document.getElementById("paste-here-btn").addEventListener("click", async () => {
+  clearError();
+  if (!currentContextId) return;
+  const btn = document.getElementById("paste-here-btn");
+  try {
+    await pasteContextIntoActiveTab(currentContextId, currentMode);
+    btn.textContent = "Pasted";
+    setTimeout(() => {
+      btn.textContent = "Paste Here";
+    }, 2000);
+  } catch (err) {
+    showError(err.message || "Could not paste here.");
+  }
+});
+
+document.getElementById("paste-last-btn").addEventListener("click", async () => {
+  clearError();
+  const { lastContextId, lastContextMode } = await chrome.storage.local.get([
+    "lastContextId",
+    "lastContextMode",
+  ]);
+  if (!lastContextId) return;
+  const btn = document.getElementById("paste-last-btn");
+  btn.disabled = true;
+  btn.textContent = "Pasting...";
+  try {
+    await pasteContextIntoActiveTab(lastContextId, lastContextMode || "full");
+    btn.textContent = "Pasted Last Context";
+  } catch (err) {
+    showError(err.message || "Could not paste last context.");
+    btn.textContent = "Paste Last Context Into This Chat";
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById("open-app-btn").addEventListener("click", () => {
+  const url = currentContextId
+    ? `${APP_URL}/dashboard/contexts/${currentContextId}`
     : `${APP_URL}/dashboard`;
   chrome.tabs.create({ url });
 });
 
-// Save another
 document.getElementById("save-another-btn").addEventListener("click", () => {
-  hideAll();
-  showElement("ready-state");
+  init();
 });
 
-// Initialize
 init();

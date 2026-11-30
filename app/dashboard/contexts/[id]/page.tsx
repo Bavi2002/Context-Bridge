@@ -1,7 +1,7 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { notFound } from "next/navigation";
-import { StructuredContext } from "@/lib/types";
+import { normalizeStructuredContext } from "@/lib/ai/processor";
 import ContextPageClient from "./ContextPageClient";
 import type { Metadata } from "next";
 
@@ -44,7 +44,7 @@ export default async function ContextPage({ params }: Props) {
         id: context.id,
         projectId: context.projectId,
         title: context.title,
-        structured: context.structured as unknown as StructuredContext,
+        structured: normalizeStructuredContext(context.structured, context.title),
         tokensOriginal: context.tokensOriginal,
         tokensCompressed: context.tokensCompressed,
         currentVersion: context.currentVersion,

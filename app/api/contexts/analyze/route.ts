@@ -4,12 +4,20 @@ import { prisma } from "@/lib/prisma";
 import { createContextProcessor } from "@/lib/ai/processor";
 import { z } from "zod";
 
+const detectedFileSchema = z.object({
+  filename: z.string().min(1).max(300),
+  fileType: z.string().max(50).optional(),
+  role: z.enum(["user", "assistant"]).optional(),
+  note: z.string().max(500).optional(),
+});
+
 const analyzeSchema = z.object({
   title: z.string().min(1).max(200),
   sourceAI: z.string().default("unknown"),
-  rawText: z.string().min(10).max(200000),
+  rawText: z.string().min(10).max(500000),
   projectId: z.string().optional(),
-  mode: z.enum(["full", "balanced", "compact"]).default("balanced"),
+  mode: z.enum(["full", "balanced", "compact"]).default("full"),
+  detectedFiles: z.array(detectedFileSchema).max(50).optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -28,10 +36,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { title, sourceAI, rawText, projectId } = parsed.data;
+    const { title, sourceAI, rawText, projectId, mode, detectedFiles } = parsed.data;
 
     const processor = createContextProcessor();
-    const { structured, stats } = await processor.analyzeConversation(rawText, title);
+    const { structured, stats } = await processor.analyzeConversation(rawText, title, {
+      mode,
+      detectedFiles,
+    });
+
+    const primaryFileName =
+      detectedFiles && detectedFiles.length > 0
+        ? detectedFiles.map((f) => f.filename).join(", ").slice(0, 250)
+        : null;
 
     // Save conversation
     const conversation = await prisma.conversation.create({
@@ -40,6 +56,7 @@ export async function POST(req: NextRequest) {
         projectId: projectId || null,
         rawText,
         sourceAI,
+        ...(primaryFileName ? { fileName: primaryFileName } : {}),
       },
     });
 

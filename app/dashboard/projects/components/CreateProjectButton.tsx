@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Plus, X } from "lucide-react";
 
 export default function CreateProjectButton({ isFirst = false }: { isFirst?: boolean }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -39,32 +40,51 @@ export default function CreateProjectButton({ isFirst = false }: { isFirst?: boo
 
   return (
     <>
-      <button 
-        onClick={() => setIsOpen(true)}
-        className="btn btn-primary"
-      >
-        + {isFirst ? "Create your first project" : "New Project"}
+      <button onClick={() => setIsOpen(true)} className="btn btn-primary">
+        <Plus size={16} />
+        {isFirst ? "Create your first project" : "New Project"}
       </button>
 
       {isOpen && (
-        <div style={{
-          position: "fixed",
-          inset: 0,
-          backgroundColor: "rgba(0, 0, 0, 0.4)",
-          backdropFilter: "blur(4px)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          zIndex: 1000
-        }}>
-          <div className="card" style={{ width: "100%", maxWidth: 400, backgroundColor: "#FFF", borderRadius: 12, padding: 24, boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1)" }}>
-            <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 16 }}>Create New Project</h2>
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(15, 23, 42, 0.42)",
+            backdropFilter: "blur(4px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1000,
+            padding: 20,
+          }}
+          onClick={(e) => e.target === e.currentTarget && setIsOpen(false)}
+        >
+          <div
+            className="card"
+            style={{
+              width: "100%",
+              maxWidth: 420,
+              boxShadow: "var(--shadow-lg)",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 18 }}>
+              <h2 style={{ fontSize: 17, fontWeight: 600 }}>Create New Project</h2>
+              <button
+                type="button"
+                className="btn btn-ghost btn-icon"
+                onClick={() => setIsOpen(false)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
             <form onSubmit={handleCreate}>
               <div className="form-group">
                 <label className="label">Project Name</label>
-                <input 
-                  type="text" 
-                  className="input" 
+                <input
+                  type="text"
+                  className="input"
                   placeholder="e.g. Acme Corp Migration"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -72,28 +92,28 @@ export default function CreateProjectButton({ isFirst = false }: { isFirst?: boo
                   required
                 />
               </div>
-              <div className="form-group" style={{ marginTop: 16 }}>
+              <div className="form-group">
                 <label className="label">Description (Optional)</label>
-                <textarea 
-                  className="input" 
+                <textarea
+                  className="input"
                   placeholder="What is this project about?"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  style={{ minHeight: 80, resize: "vertical" }}
+                  style={{ minHeight: 88, resize: "vertical" }}
                 />
               </div>
-              
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 24 }}>
-                <button 
-                  type="button" 
-                  className="btn btn-ghost" 
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 20 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
                   onClick={() => setIsOpen(false)}
                   disabled={loading}
                 >
                   Cancel
                 </button>
-                <button 
-                  type="submit" 
+                <button
+                  type="submit"
                   className="btn btn-primary"
                   disabled={loading || !name.trim()}
                 >

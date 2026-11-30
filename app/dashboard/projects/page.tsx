@@ -1,6 +1,6 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import Link from "next/link";
+import { FolderGit2, Clock } from "lucide-react";
 import styles from "../dashboard.module.css";
 import CreateProjectButton from "./components/CreateProjectButton";
 
@@ -23,15 +23,13 @@ export default async function ProjectsPage() {
     },
   });
 
-
-
   return (
     <div>
       <div className={styles.pageHeader}>
         <div>
           <h1 className={styles.pageTitle}>Projects</h1>
           <p className={styles.pageSubtitle}>
-            Organize contexts by project. Build persistent AI memory.
+            Organize related AI contexts and conversations under shared initiatives.
           </p>
         </div>
         <CreateProjectButton />
@@ -41,27 +39,46 @@ export default async function ProjectsPage() {
         <div className={styles.contextList}>
           {projects.length === 0 ? (
             <div className={styles.emptyState}>
-              <div className={styles.emptyStateIcon}>◫</div>
+              <div className={styles.emptyStateIconWrap}>
+                <FolderGit2 size={24} />
+              </div>
               <h3 className={styles.emptyStateTitle}>No projects yet</h3>
               <p className={styles.emptyStateText}>
-                Projects help you organize multiple conversations around a common goal.
+                Projects help you group multiple conversation handoffs around a single product or workflow.
               </p>
               <CreateProjectButton isFirst={true} />
             </div>
           ) : (
-            projects.map((project: any) => (
-              <div key={project.id} id={`project-${project.id}`} className={styles.contextCard} style={{ textDecoration: "none", display: "flex", flexDirection: "column", gap: 12 }}>
-                <div className={styles.contextCardTitle}>{project.name}</div>
+            projects.map((project) => (
+              <div
+                key={project.id}
+                id={`project-${project.id}`}
+                className={styles.contextCard}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <span className={styles.statIconWrap} style={{ width: 32, height: 32, borderRadius: 8 }}>
+                    <FolderGit2 size={15} />
+                  </span>
+                  <div className={styles.contextCardTitle}>{project.name}</div>
+                </div>
+                {project.description && (
+                  <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.5 }}>
+                    {project.description}
+                  </p>
+                )}
                 <div className={styles.contextCardMeta}>
                   <span className="badge badge-neutral">
                     {project._count.conversations} conversation{project._count.conversations !== 1 ? "s" : ""}
                   </span>
-                  <span className="badge badge-neutral">
+                  <span className="badge badge-accent">
                     {project._count.contexts} context{project._count.contexts !== 1 ? "s" : ""}
                   </span>
                 </div>
-                <div className={styles.contextCardTime}>
-                  Last updated {timeAgo(project.updatedAt)}
+                <div className={styles.contextCardFooter}>
+                  <span className={styles.contextCardTime}>
+                    <Clock size={12} />
+                    Last updated {timeAgo(project.updatedAt)}
+                  </span>
                 </div>
               </div>
             ))

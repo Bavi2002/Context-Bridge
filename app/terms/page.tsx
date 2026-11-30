@@ -1,5 +1,12 @@
 import Link from "next/link";
-import styles from "../landing.module.css";
+import type { Metadata } from "next";
+import { Layers, Scale } from "lucide-react";
+import styles from "../legal.module.css";
+
+export const metadata: Metadata = {
+  title: "Terms and Conditions — ContextBridge",
+  description: "Terms and Conditions governing use of the ContextBridge web application and Chrome extension.",
+};
 
 export default function TermsPage() {
   return (
@@ -7,61 +14,93 @@ export default function TermsPage() {
       <nav className={styles.nav}>
         <div className={styles.navInner}>
           <Link href="/" className={styles.logo}>
-            <span className={styles.logoMark}>⬡</span>
+            <span className={styles.logoMark}>
+              <Layers size={15} />
+            </span>
             ContextBridge
           </Link>
-          <div className={styles.navCta}>
-            <Link href="/auth/signin" className="btn btn-ghost btn-sm">Sign in</Link>
+          <div className={styles.navLinks}>
+            <Link href="/privacy" className={styles.navLink}>Privacy</Link>
+            <Link href="/cookies" className={styles.navLink}>Cookies</Link>
+            <Link href="/auth/signin" className="btn btn-primary btn-sm">Sign in</Link>
           </div>
         </div>
       </nav>
 
-      <div style={{ maxWidth: 800, margin: "0 auto", padding: "120px 24px 64px" }}>
-        <h1 style={{ fontSize: 32, marginBottom: 24, color: "var(--text-primary)" }}>Terms and Conditions</h1>
-        <p style={{ color: "var(--text-secondary)", marginBottom: 32 }}>Last updated: September 2026</p>
+      <main className={styles.container}>
+        <div className={styles.headerCard}>
+          <div className={styles.badgeRow}>
+            <Scale size={13} />
+            Terms of Service
+          </div>
+          <h1 className={styles.title}>Terms and Conditions</h1>
+          <p className={styles.updated}>Last updated: November 2026 · ContextBridge Web App &amp; Chrome Extension</p>
+        </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 24, color: "var(--text-secondary)", lineHeight: 1.6 }}>
-          <section>
-            <h2 style={{ color: "var(--text-primary)", fontSize: 20, marginBottom: 12 }}>1. Acceptance of Terms</h2>
-            <p>
-              By accessing and using ContextBridge, you accept and agree to be bound by the terms and provision of this agreement. 
-              If you do not agree to abide by the above, please do not use this service.
+        <div className={styles.sections}>
+          <section className={styles.sectionCard}>
+            <h2 className={styles.sectionHeading}>1. Acceptance of Terms</h2>
+            <p className={styles.paragraph}>
+              By installing the ContextBridge Chrome extension or using the ContextBridge web application, you agree to be bound by these Terms and Conditions, our{" "}
+              <Link href="/privacy" className={styles.contactLink}>Privacy Policy</Link>, and our{" "}
+              <Link href="/cookies" className={styles.contactLink}>Cookie Policy</Link>. If you do not agree, please discontinue use and uninstall the extension.
             </p>
           </section>
 
-          <section>
-            <h2 style={{ color: "var(--text-primary)", fontSize: 20, marginBottom: 12 }}>2. Description of Service</h2>
-            <p>
-              ContextBridge provides a tool to extract, structure, and transfer conversation context between various AI platforms. 
-              We are not affiliated with OpenAI, Google, Anthropic, or xAI.
+          <section className={styles.sectionCard}>
+            <h2 className={styles.sectionHeading}>2. Description of Service &amp; Independence</h2>
+            <p className={styles.paragraph}>
+              ContextBridge provides tools to extract, structure, edit, and transfer AI conversation context across supported platforms (ChatGPT, Claude, Gemini, and Grok). ContextBridge is an independent utility and is not affiliated with, endorsed by, or sponsored by OpenAI, Anthropic, Google, or xAI.
             </p>
           </section>
 
-          <section>
-            <h2 style={{ color: "var(--text-primary)", fontSize: 20, marginBottom: 12 }}>3. User Conduct</h2>
-            <p>
-              You agree not to use the service to process, upload, or transmit any data that is unlawful, harmful, threatening, 
-              abusive, harassing, defamatory, or otherwise objectionable. You are solely responsible for the context you save 
-              using ContextBridge.
+          <section className={styles.sectionCard}>
+            <h2 className={styles.sectionHeading}>3. User Responsibilities &amp; Uploaded Files</h2>
+            <ul className={styles.list}>
+              <li>You retain ownership of the conversation transcripts and structured contexts you save.</li>
+              <li>You are responsible for ensuring you have the right to copy, process, and transfer any content or file references included in your chats, and for avoiding unlawful or abusive material.</li>
+              <li>Because third-party AI chat providers do not allow automatic cross-session binary file transfer, ContextBridge records file names and summaries so you can manually re-upload original files into your new AI chat when required.</li>
+              <li>Always review generated continuation prompts before sending, especially when working with sensitive or production code.</li>
+            </ul>
+          </section>
+
+          <section className={styles.sectionCard}>
+            <h2 className={styles.sectionHeading}>4. Availability &amp; Third-Party Changes</h2>
+            <p className={styles.paragraph}>
+              Supported AI websites frequently update their web interfaces, and third-party AI APIs may experience rate limits or downtime. While we maintain fallback extraction and retry mechanisms, ContextBridge is provided &ldquo;as is&rdquo; without warranties of uninterrupted availability.
             </p>
           </section>
 
-          <section>
-            <h2 style={{ color: "var(--text-primary)", fontSize: 20, marginBottom: 12 }}>4. Modifications to Service</h2>
-            <p>
-              ContextBridge reserves the right at any time to modify or discontinue, temporarily or permanently, the service 
-              (or any part thereof) with or without notice.
+          <section className={styles.sectionCard}>
+            <h2 className={styles.sectionHeading}>5. Limitation of Liability</h2>
+            <p className={styles.paragraph}>
+              To the maximum extent permitted by law, ContextBridge and its maintainers shall not be liable for any indirect, incidental, or consequential damages resulting from data loss, AI output inaccuracies, or third-party service interruptions.
             </p>
           </section>
 
-          <section>
-            <h2 style={{ color: "var(--text-primary)", fontSize: 20, marginBottom: 12 }}>5. Contact Us</h2>
-            <p>
-              If you have any questions about these Terms, please contact us at: <a href="mailto:sivabavithran16@gmail.com" style={{color: "var(--text-primary)", fontWeight: 600}}>sivabavithran16@gmail.com</a>
+          <section className={styles.sectionCard}>
+            <h2 className={styles.sectionHeading}>6. Contact Us</h2>
+            <p className={styles.paragraph}>
+              For questions, support, or legal notices regarding these Terms and Conditions, contact:{" "}
+              <a href="mailto:sivabavithran16@gmail.com" className={styles.contactLink}>
+                sivabavithran16@gmail.com
+              </a>
             </p>
           </section>
         </div>
-      </div>
+      </main>
+
+      <footer className={styles.footer}>
+        <div className={styles.footerInner}>
+          <span>© 2026 ContextBridge</span>
+          <div className={styles.footerLinks}>
+            <Link href="/privacy">Privacy Policy</Link>
+            <Link href="/terms">Terms &amp; Conditions</Link>
+            <Link href="/cookies">Cookie Policy</Link>
+            <a href="mailto:sivabavithran16@gmail.com">sivabavithran16@gmail.com</a>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

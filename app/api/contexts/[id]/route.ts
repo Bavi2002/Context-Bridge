@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { StructuredContext } from "@/lib/types";
+import { estimateTokens } from "@/lib/ai/processor";
 
 export async function GET(
   req: NextRequest,
@@ -69,7 +69,10 @@ export async function PATCH(
     where: { id: id },
     data: {
       ...(title && { title }),
-      ...(structured && { structured: structured as object }),
+      ...(structured && {
+        structured: structured as object,
+        tokensCompressed: estimateTokens(JSON.stringify(structured)),
+      }),
       ...(projectId !== undefined && { projectId }),
       currentVersion: newVersion,
     },

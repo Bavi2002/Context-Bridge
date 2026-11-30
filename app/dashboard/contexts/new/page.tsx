@@ -2,19 +2,39 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import {
+  ChevronRight,
+  ClipboardPaste,
+  Upload,
+  Zap,
+  Search,
+  Sparkles,
+  Database,
+  CheckCircle2,
+} from "lucide-react";
+import { ContextMode } from "@/lib/types";
+import { ProviderGlyph } from "../../components/ProviderIcon";
 import styles from "./new.module.css";
 
 const AI_PROVIDERS = [
-  { value: "chatgpt", label: "ChatGPT", icon: "🟢" },
-  { value: "claude", label: "Claude", icon: "🟠" },
-  { value: "gemini", label: "Gemini", icon: "🔵" },
-  { value: "grok", label: "Grok", icon: "⚫" },
-  { value: "other", label: "Other", icon: "🔘" },
+  { value: "chatgpt", label: "ChatGPT" },
+  { value: "claude", label: "Claude" },
+  { value: "gemini", label: "Gemini" },
+  { value: "grok", label: "Grok" },
+  { value: "other", label: "Other" },
+];
+
+const EXTRACTION_MODES: { value: ContextMode; label: string; desc: string }[] = [
+  { value: "full", label: "Full (Lossless)", desc: "All requirements, accepted AI suggestions, rejected options, files & code" },
+  { value: "balanced", label: "Balanced", desc: "Complete structure without boilerplate" },
+  { value: "compact", label: "Compact", desc: "Concise essentials for tight token budgets" },
 ];
 
 export default function NewContextPage() {
   const [title, setTitle] = useState("");
   const [sourceAI, setSourceAI] = useState("chatgpt");
+  const [mode, setMode] = useState<ContextMode>("full");
+  const [uploadedFilesInput, setUploadedFilesInput] = useState("");
   const [importMethod, setImportMethod] = useState<"paste" | "upload">("paste");
   const [rawText, setRawText] = useState("");
   const [loading, setLoading] = useState(false);
@@ -31,10 +51,26 @@ export default function NewContextPage() {
     setLoading(true);
     setError("");
     try {
+      const detectedFiles = uploadedFilesInput
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((filename) => ({
+          filename,
+          role: "user" as const,
+          note: "Specified by user as uploaded in the original chat.",
+        }));
+
       const res = await fetch("/api/contexts/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, sourceAI, rawText }),
+        body: JSON.stringify({
+          title,
+          sourceAI,
+          rawText,
+          mode,
+          ...(detectedFiles.length > 0 ? { detectedFiles } : {}),
+        }),
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error || "Analysis failed."); return; }
@@ -60,14 +96,14 @@ export default function NewContextPage() {
         <div>
           <div className={styles.breadcrumb}>
             <Link href="/dashboard">Dashboard</Link>
-            <span>›</span>
+            <ChevronRight size={14} />
             <Link href="/dashboard/contexts">Contexts</Link>
-            <span>›</span>
+            <ChevronRight size={14} />
             <span>New</span>
           </div>
           <h1 className={styles.pageTitle}>Create Context</h1>
           <p className={styles.pageSubtitle}>
-            Import an AI conversation and extract structured, portable context.
+            Import an AI conversation and extract lossless, portable context.
           </p>
         </div>
       </div>
@@ -75,13 +111,13 @@ export default function NewContextPage() {
       <div className={styles.content}>
         <form onSubmit={handleAnalyze} className={styles.form}>
           <div className={styles.formSection}>
-            <div className="form-group">
-              <label className="label" htmlFor="context-title">Context name</label>
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label className="label" htmlFor="context-title">Context Name</label>
               <input
                 id="context-title"
                 type="text"
                 className="input"
-                placeholder="e.g. AutoUML Development, Research Project..."
+                placeholder="e.g. Invoice API Architecture, Frontend Redesign..."
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 required
@@ -94,10 +130,14 @@ export default function NewContextPage() {
             <label className="label">Source AI</label>
             <div className={styles.providerGrid}>
               {AI_PROVIDERS.map((p) => (
-                <button key={p.value} type="button" id={`provider-${p.value}`}
+                <button
+                  key={p.value}
+                  type="button"
+                  id={`provider-${p.value}`}
                   className={`${styles.providerBtn} ${sourceAI === p.value ? styles.providerBtnActive : ""}`}
-                  onClick={() => setSourceAI(p.value)}>
-                  <span className={styles.providerBtnIcon}>{p.icon}</span>
+                  onClick={() => setSourceAI(p.value)}
+                >
+                  <ProviderGlyph provider={p.value} size={14} />
                   {p.label}
                 </button>
               ))}
@@ -105,26 +145,65 @@ export default function NewContextPage() {
           </div>
 
           <div className={styles.formSection}>
-            <label className="label">Import method</label>
+            <label className="label">Extraction Mode</label>
             <div className={styles.methodToggle}>
-              <button type="button" id="method-paste"
-                className={`${styles.methodBtn} ${importMethod === "paste" ? styles.methodBtnActive : ""}`}
-                onClick={() => setImportMethod("paste")}>
-                📋 Paste conversation
-              </button>
-              <button type="button" id="method-upload"
-                className={`${styles.methodBtn} ${importMethod === "upload" ? styles.methodBtnActive : ""}`}
-                onClick={() => setImportMethod("upload")}>
-                📁 Upload file
-              </button>
+              {EXTRACTION_MODES.map((m) => (
+                <button
+                  key={m.value}
+                  type="button"
+                  title={m.desc}
+                  className={`${styles.methodBtn} ${mode === m.value ? styles.methodBtnActive : ""}`}
+                  onClick={() => setMode(m.value)}
+                >
+                  {m.label}
+                </button>
+              ))}
             </div>
           </div>
 
-          {importMethod === "paste" ? (
-            <div className={styles.formSection}>
-              <div className="form-group">
+          <div className={styles.formSection}>
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label className="label" htmlFor="uploaded-files-note">
+                Files uploaded in previous chat (optional, comma-separated)
+              </label>
+              <input
+                id="uploaded-files-note"
+                type="text"
+                className="input"
+                placeholder="e.g. schema.sql, Q3-report.pdf, wireframe.png"
+                value={uploadedFilesInput}
+                onChange={(e) => setUploadedFilesInput(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className={styles.formSection}>
+            <label className="label">Import Method</label>
+            <div className={styles.methodToggle} style={{ marginBottom: 16 }}>
+              <button
+                type="button"
+                id="method-paste"
+                className={`${styles.methodBtn} ${importMethod === "paste" ? styles.methodBtnActive : ""}`}
+                onClick={() => setImportMethod("paste")}
+              >
+                <ClipboardPaste size={15} />
+                Paste conversation
+              </button>
+              <button
+                type="button"
+                id="method-upload"
+                className={`${styles.methodBtn} ${importMethod === "upload" ? styles.methodBtnActive : ""}`}
+                onClick={() => setImportMethod("upload")}
+              >
+                <Upload size={15} />
+                Upload transcript file
+              </button>
+            </div>
+
+            {importMethod === "paste" ? (
+              <div className="form-group" style={{ marginBottom: 0 }}>
                 <label className="label" htmlFor="conversation-text">
-                  Conversation
+                  Conversation Transcript
                   {charCount > 0 && (
                     <span className={styles.charCount}>
                       {" "}— {charCount.toLocaleString()} chars (~{estTokens.toLocaleString()} tokens)
@@ -134,37 +213,40 @@ export default function NewContextPage() {
                 <textarea
                   id="conversation-text"
                   className={`input textarea ${styles.conversationArea}`}
-                  placeholder={"Paste your AI conversation here...\n\nUser:\nI want to build a Next.js application...\n\nAssistant:\nSure! We can start with...\n\nUser:\nDon't use Firebase...\n\nAssistant:\nUnderstood, let's use PostgreSQL instead..."}
+                  placeholder={"Paste your AI conversation here...\n\nUser:\nI want to build a Next.js application...\n\nAssistant:\nSure! We can start with..."}
                   value={rawText}
                   onChange={(e) => setRawText(e.target.value)}
                 />
               </div>
-            </div>
-          ) : (
-            <div className={styles.formSection}>
-              <div className={styles.uploadZone}>
-                <div className={styles.uploadIcon}>📁</div>
-                <p className={styles.uploadText}>
-                  Drop your file here or click to browse
-                </p>
-                <p className={styles.uploadHint}>
-                  Supports .txt, .md, .json, .pdf
-                </p>
-                <input
-                  id="file-upload"
-                  type="file"
-                  accept=".txt,.md,.json,.pdf"
-                  className={styles.uploadInput}
-                  onChange={handleFileUpload}
-                />
+            ) : (
+              <div>
+                <div className={styles.uploadZone}>
+                  <div className={styles.uploadIconWrap}>
+                    <Upload size={22} />
+                  </div>
+                  <p className={styles.uploadText}>
+                    Drop your transcript file here or click to browse
+                  </p>
+                  <p className={styles.uploadHint}>
+                    Supports .txt, .md, and .json files
+                  </p>
+                  <input
+                    id="file-upload"
+                    type="file"
+                    accept=".txt,.md,.json"
+                    className={styles.uploadInput}
+                    onChange={handleFileUpload}
+                  />
+                </div>
+                {rawText && (
+                  <p className={styles.uploadSuccess}>
+                    <CheckCircle2 size={15} />
+                    File loaded — {charCount.toLocaleString()} characters
+                  </p>
+                )}
               </div>
-              {rawText && (
-                <p className={styles.uploadSuccess}>
-                  ✓ File loaded — {charCount.toLocaleString()} characters
-                </p>
-              )}
-            </div>
-          )}
+            )}
+          </div>
 
           {error && <div className={styles.errorBanner}>{error}</div>}
 
@@ -184,7 +266,10 @@ export default function NewContextPage() {
                   Analyzing with AI...
                 </>
               ) : (
-                <>⚡ Analyze Context</>
+                <>
+                  <Zap size={16} />
+                  Analyze Context
+                </>
               )}
             </button>
           </div>
@@ -192,9 +277,18 @@ export default function NewContextPage() {
           {loading && (
             <div className={styles.loadingHint}>
               <div className={styles.loadingSteps}>
-                <div className={styles.loadingStep}>🔍 Reading conversation...</div>
-                <div className={styles.loadingStep}>🧠 Extracting structure with Gemini...</div>
-                <div className={styles.loadingStep}>💾 Saving context...</div>
+                <div className={styles.loadingStep}>
+                  <Search size={15} style={{ color: "var(--accent)" }} />
+                  Reading full conversation and file references...
+                </div>
+                <div className={styles.loadingStep}>
+                  <Sparkles size={15} style={{ color: "var(--accent)" }} />
+                  Extracting requirements, accepted AI suggestions, and code...
+                </div>
+                <div className={styles.loadingStep}>
+                  <Database size={15} style={{ color: "var(--accent)" }} />
+                  Saving structured context snapshot...
+                </div>
               </div>
             </div>
           )}

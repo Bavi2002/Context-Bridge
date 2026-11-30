@@ -1,13 +1,14 @@
 import { prisma } from "@/lib/prisma";
 import { notFound } from "next/navigation";
-import { StructuredContext } from "@/lib/types";
+import { normalizeStructuredContext } from "@/lib/ai/processor";
 import SharedContextClient from "./SharedContextClient";
 
-interface Props { params: { token: string } }
+interface Props { params: Promise<{ token: string }> }
 
 export default async function SharedContextPage({ params }: Props) {
+  const { token } = await params;
   const shared = await prisma.sharedContext.findUnique({
-    where: { token: params.token },
+    where: { token },
     include: {
       context: {
         select: {
@@ -23,7 +24,7 @@ export default async function SharedContextPage({ params }: Props) {
 
   // Increment view count
   await prisma.sharedContext.update({
-    where: { token: params.token },
+    where: { token },
     data: { viewCount: { increment: 1 } },
   });
 
@@ -34,11 +35,11 @@ export default async function SharedContextPage({ params }: Props) {
       context={{
         id: ctx.id,
         title: ctx.title,
-        structured: ctx.structured as unknown as StructuredContext,
+        structured: normalizeStructuredContext(ctx.structured, ctx.title),
         tokensOriginal: ctx.tokensOriginal,
         tokensCompressed: ctx.tokensCompressed,
         sourceAI: ctx.conversation?.sourceAI || "unknown",
-        token: params.token,
+        token,
       }}
     />
   );

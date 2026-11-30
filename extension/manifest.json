@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
   "name": "ContextBridge",
-  "version": "0.1.0",
-  "description": "Save and transfer AI conversation context across ChatGPT, Claude, Gemini, and Grok.",
-  "permissions": ["activeTab", "storage", "scripting", "cookies"],
+  "version": "0.2.0",
+  "description": "Extract AI conversation context, track uploaded files, and continue seamlessly across ChatGPT, Claude, Gemini, and Grok.",
+  "homepage_url": "https://context-bridge-blue.vercel.app",
+  "permissions": ["activeTab", "storage", "scripting"],
   "host_permissions": [
     "https://chatgpt.com/*",
     "https://claude.ai/*",

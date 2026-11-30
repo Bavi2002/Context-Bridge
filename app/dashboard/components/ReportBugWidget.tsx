@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Bug } from "lucide-react";
+import { Bug, X, Send, CheckCircle2 } from "lucide-react";
 
 export default function ReportBugWidget() {
   const [isOpen, setIsOpen] = useState(false);
@@ -26,7 +26,7 @@ export default function ReportBugWidget() {
           setIsOpen(false);
           setBugDescription("");
           setStatus("idle");
-        }, 2000);
+        }, 1800);
       } else {
         setStatus("error");
       }
@@ -43,59 +43,84 @@ export default function ReportBugWidget() {
           position: "fixed",
           bottom: 24,
           right: 24,
-          width: 48,
-          height: 48,
-          borderRadius: 24,
-          background: "rgba(247, 242, 235, 0.85)",
-          backdropFilter: "blur(12px)",
-          WebkitBackdropFilter: "blur(12px)",
-          border: "1px solid rgba(0, 0, 0, 0.08)",
-          boxShadow: "0 8px 16px rgba(0, 0, 0, 0.08)",
+          width: 44,
+          height: 44,
+          borderRadius: 12,
+          background: "#FFFFFF",
+          border: "1px solid var(--border)",
+          boxShadow: "var(--shadow-md)",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
           cursor: "pointer",
           zIndex: 999,
-          color: "var(--text-primary)",
+          color: "var(--text-secondary)",
         }}
-        title="Report a Bug"
+        title="Report an Issue"
+        aria-label="Report an Issue"
       >
-        <Bug size={20} />
+        {isOpen ? <X size={18} /> : <Bug size={18} />}
       </button>
 
       {isOpen && (
-        <div style={{
-          position: "fixed",
-          bottom: 84,
-          right: 24,
-          width: 320,
-          background: "rgba(255, 255, 255, 0.7)",
-          backdropFilter: "blur(16px)",
-          WebkitBackdropFilter: "blur(16px)",
-          border: "1px solid rgba(255, 255, 255, 0.8)",
-          boxShadow: "0 12px 24px rgba(0, 0, 0, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.9)",
-          borderRadius: 16,
-          padding: 20,
-          zIndex: 999,
-        }}>
-          <h3 style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>Report a Bug</h3>
+        <div
+          style={{
+            position: "fixed",
+            bottom: 80,
+            right: 24,
+            width: 320,
+            background: "#FFFFFF",
+            border: "1px solid var(--border)",
+            boxShadow: "var(--shadow-lg)",
+            borderRadius: 14,
+            padding: 18,
+            zIndex: 999,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <Bug size={16} style={{ color: "var(--accent)" }} />
+              <h3 style={{ fontSize: 14, fontWeight: 600 }}>Report an Issue</h3>
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon"
+              onClick={() => setIsOpen(false)}
+              aria-label="Close"
+            >
+              <X size={15} />
+            </button>
+          </div>
           {status === "success" ? (
-            <div style={{ padding: "20px 0", textAlign: "center", color: "var(--accent)" }}>
-              Report sent! Thanks.
+            <div
+              style={{
+                padding: "20px 0",
+                textAlign: "center",
+                color: "var(--success)",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 8,
+                fontSize: 13.5,
+                fontWeight: 500,
+              }}
+            >
+              <CheckCircle2 size={24} />
+              <span>Report submitted. Thank you.</span>
             </div>
           ) : (
             <form onSubmit={handleSubmit}>
               <textarea
                 className="input textarea"
-                placeholder="What went wrong?"
+                placeholder="Describe what went wrong..."
                 value={bugDescription}
                 onChange={(e) => setBugDescription(e.target.value)}
                 style={{ minHeight: 100, marginBottom: 12, resize: "none" }}
                 required
               />
               {status === "error" && (
-                <p style={{ color: "var(--error)", fontSize: 13, marginBottom: 12 }}>
-                  Failed to send report. Check SMTP config.
+                <p style={{ color: "var(--error)", fontSize: 12.5, marginBottom: 12 }}>
+                  Failed to send report. Check SMTP configuration.
                 </p>
               )}
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
@@ -112,6 +137,7 @@ export default function ReportBugWidget() {
                   className="btn btn-primary btn-sm"
                   disabled={status === "sending" || !bugDescription.trim()}
                 >
+                  <Send size={13} />
                   {status === "sending" ? "Sending..." : "Submit"}
                 </button>
               </div>

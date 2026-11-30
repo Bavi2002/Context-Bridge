@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "prisma generate && next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "rm -rf .tmp-test && npx tsc --rootDir . --outDir .tmp-test --module commonjs --moduleResolution node --target ES2020 --esModuleInterop --skipLibCheck lib/types.ts lib/ai/processor.ts lib/prompts/generators.ts && node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.3",

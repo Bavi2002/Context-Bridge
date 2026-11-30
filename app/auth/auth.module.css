@@ -72,9 +72,9 @@
 }
 
 .errorBanner {
-  background: rgba(239, 68, 68, 0.1);
-  border: 1px solid rgba(239, 68, 68, 0.2);
-  color: #fca5a5;
+  background: var(--error-dim);
+  border: 1px solid var(--error-border);
+  color: var(--error);
   padding: 10px 14px;
   border-radius: var(--radius-md);
   font-size: 13px;

@@ -1,177 +1,778 @@
-import { StructuredContext, ContextWithStats } from "@/lib/types";
+import {
+  StructuredContext,
+  ContextWithStats,
+  AnalyzeOptions,
+  DetectedFileHint,
+  UploadedFileInfo,
+  AcceptedSuggestion,
+  RejectedOption,
+  CodeSnippet,
+  ContextMode,
+} from "../types";
 
 export interface ContextProcessor {
   analyzeConversation(
     rawText: string,
-    title?: string
+    title?: string,
+    options?: AnalyzeOptions
   ): Promise<ContextWithStats>;
 }
 
-function estimateTokens(text: string): number {
-  // Rough estimate: ~4 chars per token for English text
-  return Math.ceil(text.length / 4);
+export interface GeminiProcessorOptions {
+  models?: string[];
+  chunkSizeChars?: number;
+  maxOutputTokens?: number;
+  retryDelayMs?: number;
+  fetchImpl?: typeof fetch;
 }
 
-const EXTRACTION_PROMPT = `You are an expert AI context analyst. Your job is to analyze an AI conversation and extract structured, reusable context from it.
+const DEFAULT_MODELS = [
+  "gemini-2.5-flash",
+  "gemini-2.0-flash",
+  "gemini-flash-latest",
+  "gemini-pro-latest",
+];
 
-Analyze the following conversation carefully and extract ALL important information.
+const DEFAULT_CHUNK_SIZE = 45000;
+const DEFAULT_MAX_OUTPUT_TOKENS = 8192;
 
-Return a JSON object with EXACTLY this structure (no markdown, no code blocks, raw JSON only):
+export function estimateTokens(text: string): number {
+  return Math.ceil((text || "").length / 4);
+}
+
+function buildExtractionPrompt(
+  mode: ContextMode,
+  detectedFiles?: DetectedFileHint[],
+  chunkInfo?: { index: number; total: number }
+): string {
+  const fileHintsBlock =
+    detectedFiles && detectedFiles.length > 0
+      ? `\nDETECTED UPLOADED/ATTACHED FILES FROM CHAT UI (verify and include ALL of these in "uploaded_files"):\n${detectedFiles
+          .map(
+            (f) =>
+              `- ${f.filename}${f.fileType ? ` (${f.fileType})` : ""}${
+                f.role ? ` [uploaded by ${f.role}]` : ""
+              }${f.note ? `: ${f.note}` : ""}`
+          )
+          .join("\n")}\n`
+      : "";
+
+  const chunkNotice =
+    chunkInfo && chunkInfo.total > 1
+      ? `\nNOTE: This is chunk ${chunkInfo.index} of ${chunkInfo.total} of a longer conversation. Extract ALL details present in this chunk thoroughly so nothing from this part of the conversation is lost.\n`
+      : "";
+
+  const detailDirective =
+    mode === "compact"
+      ? "Be concise while preserving every critical requirement, accepted decision, rejected option, uploaded file, current state, and open issue."
+      : "Be EXHAUSTIVE and LOSSLESS. Preserve exact requirements, exact numbers, file paths, API routes, schemas, constraints, error messages, and final code snippets WITHOUT altering or diluting the user's meaning.";
+
+  return `You are an expert AI context archivist. Your job is to analyze an AI conversation and extract a complete, lossless, structured handoff so a brand-new AI chat can seamlessly continue the work with ZERO lost context.
+${chunkNotice}${fileHintsBlock}
+CRITICAL EXTRACTION RULES:
+1. ${detailDirective}
+2. USER REQUIREMENTS: Extract EVERY explicit requirement, rule, specification, and goal stated by the user. Preserve exact terms, values, and constraints verbatim where precision matters.
+3. AI SUGGESTIONS ACCEPTED BY USER: Look carefully for places where the AI proposed an approach, architecture, library, UI idea, or fix and the user agreed/accepted ("yes", "sounds good", "let's do that", "go ahead with option 2", etc.). Record BOTH what the AI suggested AND any modifications or conditions the user added.
+4. REJECTED OR SUPERSEDED OPTIONS: If the user rejected an AI suggestion ("don't use Firebase", "no Tailwind", "skip X") OR changed their mind later in the chat (e.g., started with MongoDB, then switched to PostgreSQL), record the rejected/replaced approach in "rejected_options" so the next AI does NOT re-suggest or revert to it.
+5. UPLOADED FILES & ATTACHMENTS: Identify ANY file, document, PDF, spreadsheet, CSV, image, screenshot, or dataset that the user uploaded/attached in the conversation (e.g., "[User Uploaded File: ...]", "I uploaded schema.sql", "Looking at the PDF you attached..."). For each uploaded file, summarize everything extracted or discussed from it in "extractedSummary", set "reuploadRequired": true for user-uploaded files (since a new AI chat will not automatically have the raw file), and add a helpful "reuploadNote".
+6. CODE SNIPPETS & COMMANDS: Preserve final, authoritative code blocks, SQL schemas, configs, and CLI commands cleanly in "code_snippets". If code was later revised/fixed in the chat, include the latest authoritative version.
+7. CHRONOLOGICAL ACCURACY: Reflect the FINAL state of decisions at the end of the conversation in "current_state", "last_user_request", and "last_assistant_response".
+8. NO FABRICATION: Only include facts, files, code, and decisions actually present in the conversation.
+
+Return ONLY valid JSON with EXACTLY this structure (no markdown wrappers, no commentary):
 
 {
-  "title": "Short descriptive title for this context",
-  "summary": "2-3 sentence summary of what this conversation is about",
+  "title": "Short descriptive title for this conversation/project",
+  "summary": "Clear 2-4 sentence summary covering the overall goal, what was accomplished, and where things currently stand",
   "project": {
     "name": "Project or topic name",
-    "description": "What the project/topic is",
-    "goal": "The main objective"
+    "description": "What the project/task is",
+    "goal": "The main objective",
+    "type": "Optional category e.g. Web App, Chrome Extension, Research, Debugging"
   },
-  "requirements": ["List of explicit requirements or goals mentioned"],
-  "technical_stack": ["Technologies, frameworks, libraries, tools mentioned"],
-  "decisions": ["Important decisions made during the conversation"],
-  "user_preferences": ["User preferences, constraints, or style choices mentioned"],
-  "important_facts": ["Key facts, constraints, or context that must be preserved"],
-  "current_state": {
-    "phase": "What phase/stage the project/task is in",
-    "lastCompletedTask": "The last thing that was completed",
-    "progressSummary": "Current progress summary"
-  },
-  "open_issues": ["Unresolved problems, bugs, or questions"],
-  "completed_tasks": ["Tasks or features that have been completed"],
-  "pending_tasks": ["Tasks still to be done"],
-  "files": ["File names, paths, or documents mentioned"],
-  "code_snippets": [
+  "requirements": ["Explicit requirements, specifications, and constraints stated by the user"],
+  "accepted_suggestions": [
     {
-      "code": "The full code snippet or command",
-      "language": "Language (e.g. typescript, bash, python)",
-      "filename": "Filename if mentioned (e.g. app/page.tsx)",
-      "description": "Brief description of what this code does"
+      "suggestion": "What the AI proposed that the user accepted",
+      "acceptedDetails": "Exact scope, parameters, or tweaks agreed upon",
+      "rationale": "Why it was accepted (if stated)"
     }
   ],
-  "last_user_request": "The final request or question from the user",
-  "last_assistant_response": "Brief summary of the last assistant response"
+  "rejected_options": [
+    {
+      "option": "Approach, tool, or suggestion that was rejected or superseded",
+      "reason": "Why it was rejected or what replaced it"
+    }
+  ],
+  "technical_stack": ["Exact technologies, frameworks, libraries, versions, and tools in use"],
+  "decisions": ["Finalized architectural, design, and workflow decisions currently in effect"],
+  "user_preferences": ["User preferences, coding style rules, tone, formatting, or strict 'do not' rules"],
+  "important_facts": ["Exact facts, constants, URLs, schema details, edge cases, error messages, and environment details"],
+  "current_state": {
+    "phase": "Current phase/stage of the work",
+    "lastCompletedTask": "The last thing completed",
+    "progressSummary": "Detailed summary of where the work stopped"
+  },
+  "open_issues": ["Unresolved bugs, errors, blockers, or open questions"],
+  "completed_tasks": ["Tasks, steps, or features already completed"],
+  "pending_tasks": ["Remaining tasks or next steps to execute"],
+  "files": ["Codebase file paths or documents referenced (not user uploads already in uploaded_files unless also a repo path)"],
+  "uploaded_files": [
+    {
+      "filename": "Exact filename e.g. architecture.pdf",
+      "fileType": "e.g. pdf, csv, image, sql, code, document",
+      "uploadedBy": "user",
+      "purpose": "Why this file was uploaded",
+      "extractedSummary": "Key contents, data, schema, findings, or metrics read from this file during the chat",
+      "reuploadRequired": true,
+      "reuploadNote": "Note on what the user should re-upload if the new AI needs raw access"
+    }
+  ],
+  "code_snippets": [
+    {
+      "code": "Full authoritative code snippet, schema, config, or command",
+      "language": "Language e.g. typescript, python, sql, bash",
+      "filename": "Filename or path if known",
+      "description": "What this code/command is for and whether it is final or in-progress"
+    }
+  ],
+  "last_user_request": "Exact or faithful statement of the final user message/request",
+  "last_assistant_response": "Accurate summary of the assistant's final response and any proposed next step"
 }
-
-Rules:
-- Be thorough - capture all important information
-- Use exact quotes where important
-- If a field has no content, use an empty array [] or empty string ""
-- Do NOT include any markdown formatting in your response
-- Return ONLY valid JSON
 
 CONVERSATION TO ANALYZE:
 `;
+}
+
+function dedupeStrings(items: unknown[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of items) {
+    if (typeof raw !== "string") continue;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(trimmed);
+    }
+  }
+  return result;
+}
+
+function asString(value: unknown, fallback = ""): string {
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return fallback;
+}
+
+function normalizeAcceptedSuggestions(raw: unknown): AcceptedSuggestion[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: AcceptedSuggestion[] = [];
+  for (const item of raw) {
+    let entry: AcceptedSuggestion | null = null;
+    if (typeof item === "string" && item.trim()) {
+      entry = { suggestion: item.trim() };
+    } else if (item && typeof item === "object") {
+      const obj = item as Record<string, unknown>;
+      const suggestion = asString(obj.suggestion || obj.title || obj.proposal);
+      if (suggestion) {
+        entry = {
+          suggestion,
+          ...(asString(obj.acceptedDetails || obj.details) && {
+            acceptedDetails: asString(obj.acceptedDetails || obj.details),
+          }),
+          ...(asString(obj.rationale || obj.reason) && {
+            rationale: asString(obj.rationale || obj.reason),
+          }),
+        };
+      }
+    }
+    if (entry) {
+      const key = entry.suggestion.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(entry);
+      }
+    }
+  }
+  return out;
+}
+
+function normalizeRejectedOptions(raw: unknown): RejectedOption[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: RejectedOption[] = [];
+  for (const item of raw) {
+    let entry: RejectedOption | null = null;
+    if (typeof item === "string" && item.trim()) {
+      entry = { option: item.trim() };
+    } else if (item && typeof item === "object") {
+      const obj = item as Record<string, unknown>;
+      const option = asString(obj.option || obj.rejected || obj.name);
+      if (option) {
+        entry = {
+          option,
+          ...(asString(obj.reason || obj.rationale) && {
+            reason: asString(obj.reason || obj.rationale),
+          }),
+        };
+      }
+    }
+    if (entry) {
+      const key = entry.option.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(entry);
+      }
+    }
+  }
+  return out;
+}
+
+function inferFileType(filename: string): string | undefined {
+  const match = filename.toLowerCase().match(/\.([a-z0-9]{1,8})$/);
+  return match ? match[1] : undefined;
+}
+
+function normalizeUploadedFiles(
+  raw: unknown,
+  detectedFiles?: DetectedFileHint[],
+  rawText?: string
+): UploadedFileInfo[] {
+  const byName = new Map<string, UploadedFileInfo>();
+
+  const upsert = (file: UploadedFileInfo) => {
+    const key = file.filename.trim().toLowerCase();
+    if (!key) return;
+    const existing = byName.get(key);
+    if (!existing) {
+      byName.set(key, file);
+    } else {
+      byName.set(key, {
+        filename: existing.filename || file.filename,
+        fileType: existing.fileType || file.fileType,
+        uploadedBy: existing.uploadedBy || file.uploadedBy || "user",
+        purpose: existing.purpose || file.purpose,
+        extractedSummary:
+          existing.extractedSummary.length >= file.extractedSummary.length
+            ? existing.extractedSummary
+            : file.extractedSummary,
+        reuploadRequired: existing.reuploadRequired || file.reuploadRequired,
+        reuploadNote: existing.reuploadNote || file.reuploadNote,
+      });
+    }
+  };
+
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (typeof item === "string" && item.trim()) {
+        const filename = item.trim();
+        upsert({
+          filename,
+          fileType: inferFileType(filename),
+          uploadedBy: "user",
+          extractedSummary: "Referenced as an uploaded file in the previous conversation.",
+          reuploadRequired: true,
+          reuploadNote: `Re-upload "${filename}" in the new chat if the AI needs its full raw content.`,
+        });
+      } else if (item && typeof item === "object") {
+        const obj = item as Record<string, unknown>;
+        const filename = asString(obj.filename || obj.name || obj.file);
+        if (filename) {
+          const uploadedBy =
+            obj.uploadedBy === "assistant" ? "assistant" : "user";
+          const reuploadRequired =
+            typeof obj.reuploadRequired === "boolean"
+              ? obj.reuploadRequired
+              : uploadedBy === "user";
+          upsert({
+            filename,
+            fileType: asString(obj.fileType || obj.type) || inferFileType(filename),
+            uploadedBy,
+            ...(asString(obj.purpose) && { purpose: asString(obj.purpose) }),
+            extractedSummary: asString(
+              obj.extractedSummary || obj.summary || obj.description,
+              "Uploaded during the previous conversation."
+            ),
+            reuploadRequired,
+            ...(asString(obj.reuploadNote)
+              ? { reuploadNote: asString(obj.reuploadNote) }
+              : reuploadRequired
+              ? {
+                  reuploadNote: `Re-upload "${filename}" to the new chat so the AI can inspect its full contents.`,
+                }
+              : {}),
+          });
+        }
+      }
+    }
+  }
+
+  // Merge explicitly detected UI files from extension / user input
+  if (detectedFiles) {
+    for (const hint of detectedFiles) {
+      const filename = hint.filename?.trim();
+      if (!filename) continue;
+      upsert({
+        filename,
+        fileType: hint.fileType || inferFileType(filename),
+        uploadedBy: hint.role || "user",
+        extractedSummary:
+          hint.note ||
+          "Detected as an attached/uploaded file in the original AI chat UI.",
+        reuploadRequired: (hint.role || "user") === "user",
+        reuploadNote: `Re-upload "${filename}" to the new chat if further analysis of this file is needed.`,
+      });
+    }
+  }
+
+  // Scan rawText for standardized attachment markers e.g. [User Uploaded File: Quarterly Report (Final).pdf (pdf)]
+  if (rawText) {
+    const markerRegex = /\[(?:User\s+)?(?:Uploaded\s+File|Attachment):\s*(.+?)(?:\s*\(([a-z0-9_-]{1,16})\))?\]/gi;
+    let match: RegExpExecArray | null;
+    while ((match = markerRegex.exec(rawText)) !== null) {
+      const filename = match[1].trim();
+      const fileType = match[2]?.trim() || inferFileType(filename);
+      if (filename) {
+        upsert({
+          filename,
+          fileType,
+          uploadedBy: "user",
+          extractedSummary: "Attached in the previous conversation transcript.",
+          reuploadRequired: true,
+          reuploadNote: `Re-upload "${filename}" in the new chat so the AI has access to the file.`,
+        });
+      }
+    }
+  }
+
+  return Array.from(byName.values());
+}
+
+function normalizeCodeSnippets(raw: unknown): (string | CodeSnippet)[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: (string | CodeSnippet)[] = [];
+
+  for (const item of raw) {
+    if (typeof item === "string" && item.trim()) {
+      const code = item.trim();
+      const key = code;
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push({ code });
+      }
+    } else if (item && typeof item === "object") {
+      const obj = item as Record<string, unknown>;
+      const code = typeof obj.code === "string" ? obj.code.trimEnd() : "";
+      if (!code.trim()) continue;
+      const snippet: CodeSnippet = {
+        code,
+        ...(asString(obj.language) && { language: asString(obj.language) }),
+        ...(asString(obj.filename) && { filename: asString(obj.filename) }),
+        ...(asString(obj.description) && { description: asString(obj.description) }),
+      };
+      const key = `${snippet.filename || ""}:${code.trim()}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(snippet);
+      }
+    }
+  }
+  return out;
+}
+
+export function normalizeStructuredContext(
+  raw: unknown,
+  fallbackTitle?: string,
+  detectedFiles?: DetectedFileHint[],
+  rawText?: string
+): StructuredContext {
+  const obj = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const projectObj = (
+    obj.project && typeof obj.project === "object" ? obj.project : {}
+  ) as Record<string, unknown>;
+  const stateObj = (
+    obj.current_state && typeof obj.current_state === "object" ? obj.current_state : {}
+  ) as Record<string, unknown>;
+
+  const title = asString(obj.title) || asString(fallbackTitle) || "Untitled Context";
+  const summary = asString(obj.summary);
+
+  return {
+    title,
+    summary,
+    project: {
+      name: asString(projectObj.name) || title,
+      description: asString(projectObj.description) || summary,
+      goal: asString(projectObj.goal),
+      ...(asString(projectObj.type) && { type: asString(projectObj.type) }),
+    },
+    requirements: dedupeStrings(Array.isArray(obj.requirements) ? obj.requirements : []),
+    accepted_suggestions: normalizeAcceptedSuggestions(obj.accepted_suggestions),
+    rejected_options: normalizeRejectedOptions(obj.rejected_options),
+    technical_stack: dedupeStrings(Array.isArray(obj.technical_stack) ? obj.technical_stack : []),
+    decisions: dedupeStrings(Array.isArray(obj.decisions) ? obj.decisions : []),
+    user_preferences: dedupeStrings(Array.isArray(obj.user_preferences) ? obj.user_preferences : []),
+    important_facts: dedupeStrings(Array.isArray(obj.important_facts) ? obj.important_facts : []),
+    current_state: {
+      phase: asString(stateObj.phase, "In progress"),
+      ...(asString(stateObj.lastCompletedTask) && {
+        lastCompletedTask: asString(stateObj.lastCompletedTask),
+      }),
+      progressSummary: asString(stateObj.progressSummary) || summary,
+    },
+    open_issues: dedupeStrings(Array.isArray(obj.open_issues) ? obj.open_issues : []),
+    completed_tasks: dedupeStrings(Array.isArray(obj.completed_tasks) ? obj.completed_tasks : []),
+    pending_tasks: dedupeStrings(Array.isArray(obj.pending_tasks) ? obj.pending_tasks : []),
+    files: dedupeStrings(Array.isArray(obj.files) ? obj.files : []),
+    uploaded_files: normalizeUploadedFiles(obj.uploaded_files, detectedFiles, rawText),
+    code_snippets: normalizeCodeSnippets(obj.code_snippets),
+    last_user_request: asString(obj.last_user_request),
+    last_assistant_response: asString(obj.last_assistant_response),
+  };
+}
+
+export function parseGeminiJson(rawOutput: string): Record<string, unknown> {
+  const cleaned = rawOutput
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```\s*$/i, "")
+    .trim();
+
+  try {
+    return JSON.parse(cleaned) as Record<string, unknown>;
+  } catch {
+    // Extract outermost JSON object if extra prose surrounded it
+    const firstBrace = cleaned.indexOf("{");
+    const lastBrace = cleaned.lastIndexOf("}");
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      const candidate = cleaned.slice(firstBrace, lastBrace + 1);
+      try {
+        return JSON.parse(candidate) as Record<string, unknown>;
+      } catch {
+        // Attempt trailing-comma cleanup
+        const noTrailingCommas = candidate.replace(/,\s*([}\]])/g, "$1");
+        try {
+          return JSON.parse(noTrailingCommas) as Record<string, unknown>;
+        } catch {
+          // Fall through to error
+        }
+      }
+    }
+    throw new Error("Failed to parse Gemini response as JSON");
+  }
+}
+
+export function splitConversationIntoChunks(
+  rawText: string,
+  maxChunkChars = DEFAULT_CHUNK_SIZE
+): string[] {
+  const text = rawText.trim();
+  if (!text) return [""];
+  if (text.length <= maxChunkChars) return [text];
+
+  // Split by turn headers while keeping the turn header attached to its body
+  const turnRegex = /\n(?=(?:User|Assistant|Human|Model|ChatGPT|Claude|Gemini|Grok)\s*:)/gi;
+  const segments = text.split(turnRegex);
+
+  const chunks: string[] = [];
+  let current = "";
+
+  const pushOversizedSegment = (segment: string) => {
+    const paragraphs = segment.split(/\n{2,}/);
+    for (const para of paragraphs) {
+      if (para.length > maxChunkChars) {
+        // Hard slice on line or char boundary
+        for (let i = 0; i < para.length; i += maxChunkChars) {
+          chunks.push(para.slice(i, i + maxChunkChars));
+        }
+      } else if (current.length + para.length + 2 > maxChunkChars) {
+        if (current.trim()) chunks.push(current.trim());
+        current = para;
+      } else {
+        current = current ? `${current}\n\n${para}` : para;
+      }
+    }
+  };
+
+  for (const segment of segments) {
+    if (segment.length > maxChunkChars) {
+      if (current.trim()) {
+        chunks.push(current.trim());
+        current = "";
+      }
+      pushOversizedSegment(segment);
+      continue;
+    }
+
+    if (current && current.length + segment.length + 2 > maxChunkChars) {
+      chunks.push(current.trim());
+      current = segment;
+    } else {
+      current = current ? `${current}\n${segment}` : segment;
+    }
+  }
+
+  if (current.trim()) {
+    chunks.push(current.trim());
+  }
+
+  return chunks.length > 0 ? chunks : [text];
+}
+
+export function mergeStructuredContexts(
+  chunks: StructuredContext[],
+  fallbackTitle?: string,
+  detectedFiles?: DetectedFileHint[],
+  rawText?: string
+): StructuredContext {
+  if (chunks.length === 0) {
+    return normalizeStructuredContext({}, fallbackTitle, detectedFiles, rawText);
+  }
+  if (chunks.length === 1) {
+    return normalizeStructuredContext(chunks[0], fallbackTitle, detectedFiles, rawText);
+  }
+
+  const first = chunks[0];
+  const last = chunks[chunks.length - 1];
+
+  const summaries = dedupeStrings(chunks.map((c) => c.summary));
+  const mergedSummary =
+    summaries.length <= 2
+      ? summaries.join(" ")
+      : `${summaries[0]} ... ${summaries[summaries.length - 1]}`;
+
+  const project = {
+    name:
+      chunks.find((c) => c.project?.name && c.project.name !== "Untitled Context")
+        ?.project.name ||
+      fallbackTitle ||
+      first.title,
+    description:
+      chunks.find((c) => c.project?.description)?.project.description || mergedSummary,
+    goal:
+      [...chunks].reverse().find((c) => c.project?.goal)?.project.goal ||
+      first.project?.goal ||
+      "",
+    type: chunks.find((c) => c.project?.type)?.project.type,
+  };
+
+  const mergedRaw = {
+    title: fallbackTitle || first.title || last.title,
+    summary: mergedSummary,
+    project,
+    requirements: chunks.flatMap((c) => c.requirements || []),
+    accepted_suggestions: chunks.flatMap((c) => c.accepted_suggestions || []),
+    rejected_options: chunks.flatMap((c) => c.rejected_options || []),
+    technical_stack: chunks.flatMap((c) => c.technical_stack || []),
+    decisions: chunks.flatMap((c) => c.decisions || []),
+    user_preferences: chunks.flatMap((c) => c.user_preferences || []),
+    important_facts: chunks.flatMap((c) => c.important_facts || []),
+    current_state: last.current_state,
+    open_issues: chunks.flatMap((c) => c.open_issues || []),
+    completed_tasks: chunks.flatMap((c) => c.completed_tasks || []),
+    pending_tasks: chunks.flatMap((c) => c.pending_tasks || []),
+    files: chunks.flatMap((c) => c.files || []),
+    uploaded_files: chunks.flatMap((c) => c.uploaded_files || []),
+    code_snippets: chunks.flatMap((c) => c.code_snippets || []),
+    last_user_request:
+      [...chunks].reverse().find((c) => c.last_user_request)?.last_user_request || "",
+    last_assistant_response:
+      [...chunks].reverse().find((c) => c.last_assistant_response)
+        ?.last_assistant_response || "",
+  };
+
+  const normalized = normalizeStructuredContext(mergedRaw, fallbackTitle, detectedFiles, rawText);
+
+  // Reconcile pivots and completions across chunks so superseded items don't linger as active
+  const rejectedLower = (normalized.rejected_options || []).map((r) => r.option.toLowerCase());
+  if (rejectedLower.length > 0) {
+    normalized.technical_stack = normalized.technical_stack.filter((tech) => {
+      const t = tech.toLowerCase();
+      return !rejectedLower.some((rej) => rej === t || rej.split(/[\s,/]+/).includes(t));
+    });
+    normalized.accepted_suggestions = (normalized.accepted_suggestions || []).filter((acc) => {
+      const s = acc.suggestion.toLowerCase();
+      return !rejectedLower.some((rej) => rej === s);
+    });
+  }
+
+  const completedLower = new Set(normalized.completed_tasks.map((t) => t.toLowerCase()));
+  if (completedLower.size > 0) {
+    normalized.pending_tasks = normalized.pending_tasks.filter(
+      (task) => !completedLower.has(task.toLowerCase())
+    );
+  }
+
+  return normalized;
+}
 
 export class GeminiContextProcessor implements ContextProcessor {
   private apiKeys: string[];
+  private models: string[];
+  private chunkSizeChars: number;
+  private maxOutputTokens: number;
+  private retryDelayMs: number;
+  private fetchImpl: typeof fetch;
 
-  constructor(apiKeys: string[]) {
-    this.apiKeys = apiKeys;
+  constructor(apiKeys: string[], options: GeminiProcessorOptions = {}) {
+    this.apiKeys = apiKeys.filter(Boolean);
+    if (this.apiKeys.length === 0) {
+      throw new Error("No GEMINI_API_KEY values provided");
+    }
+    this.models = options.models?.length ? options.models : DEFAULT_MODELS;
+    this.chunkSizeChars = options.chunkSizeChars ?? DEFAULT_CHUNK_SIZE;
+    this.maxOutputTokens = options.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS;
+    this.retryDelayMs = options.retryDelayMs ?? 1000;
+    this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
-  async analyzeConversation(
-    rawText: string,
-    title?: string
-  ): Promise<ContextWithStats> {
-    const tokensOriginal = estimateTokens(rawText);
-    const maxRetries = 5;
-    
+  private async extractSingleChunk(
+    chunkText: string,
+    mode: ContextMode,
+    detectedFiles?: DetectedFileHint[],
+    chunkInfo?: { index: number; total: number }
+  ): Promise<Record<string, unknown>> {
+    const prompt = buildExtractionPrompt(mode, detectedFiles, chunkInfo) + chunkText;
+    const maxAttempts = Math.max(5, this.apiKeys.length * 2 + this.models.length);
+
     let lastError: Error | null = null;
     let currentKeyIndex = 0;
-    
-    // Fallback models in order of preference
-    const models = ["gemini-flash-latest", "gemini-pro-latest"];
     let currentModelIndex = 0;
+    let useJsonMimeType = true;
 
-    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const apiKey = this.apiKeys[currentKeyIndex];
-      const model = models[currentModelIndex];
+      const model = this.models[currentModelIndex];
 
       try {
-        const response = await fetch(
+        const generationConfig: Record<string, unknown> = {
+          temperature: 0.1,
+          maxOutputTokens: this.maxOutputTokens,
+        };
+        if (useJsonMimeType) {
+          generationConfig.responseMimeType = "application/json";
+        }
+
+        const response = await this.fetchImpl(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              contents: [{ parts: [{ text: EXTRACTION_PROMPT + rawText }] }],
-              generationConfig: { temperature: 0.1, maxOutputTokens: 4096 },
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig,
             }),
           }
         );
 
         if (!response.ok) {
-          const err = await response.text();
-          
+          const errText = await response.text();
+
           if (response.status === 429) {
-            // Rate limit hit, try next API key
-            console.warn(`ContextBridge: Rate limit on key ${currentKeyIndex + 1}. Switching keys.`);
             currentKeyIndex = (currentKeyIndex + 1) % this.apiKeys.length;
-            throw new Error(`Rate limit exceeded`);
-          } else if (response.status >= 500 || response.status === 404) {
-            // Model issue or server error, try fallback model
-            if (currentModelIndex < models.length - 1) {
-              console.warn(`ContextBridge: Model ${model} failed. Falling back.`);
+            if (attempt % this.apiKeys.length === 0 && currentModelIndex < this.models.length - 1) {
               currentModelIndex++;
             }
-            throw new Error(`Model API error: ${response.status} - ${err}`);
+            throw new Error(`Rate limit exceeded (429): ${errText}`);
           }
-          
-          throw new Error(`Gemini API error: ${response.status} - ${err}`);
+
+          if (response.status === 400 && useJsonMimeType && errText.includes("responseMimeType")) {
+            useJsonMimeType = false;
+            throw new Error(`Retrying without responseMimeType: ${errText}`);
+          }
+
+          if (response.status >= 500 || response.status === 404) {
+            if (currentModelIndex < this.models.length - 1) {
+              currentModelIndex++;
+            }
+            throw new Error(`Model API error (${response.status}): ${errText}`);
+          }
+
+          throw new Error(`Gemini API error (${response.status}): ${errText}`);
         }
 
         const data = await response.json();
-        const rawOutput = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-
-        // Strip markdown code blocks if present
-        const jsonText = rawOutput
-          .replace(/```json\n?/g, "")
-          .replace(/```\n?/g, "")
-          .trim();
-
-        let structured: StructuredContext;
-        try {
-          structured = JSON.parse(jsonText);
-        } catch {
-          throw new Error("Failed to parse Gemini response as JSON");
+        const parts = data.candidates?.[0]?.content?.parts;
+        const rawOutput = Array.isArray(parts)
+          ? parts.map((p: { text?: string }) => p?.text || "").join("")
+          : "";
+        if (!rawOutput.trim()) {
+          const reason = data.candidates?.[0]?.finishReason || data.promptFeedback?.blockReason || "empty";
+          throw new Error(`Empty Gemini response (${reason})`);
         }
-
-        // Override title if provided
-        if (title) {
-          structured.title = title;
-        }
-
-        const contextJson = JSON.stringify(structured);
-        const tokensCompressed = estimateTokens(contextJson);
-        const compressionPercent = Math.round(
-          ((tokensOriginal - tokensCompressed) / tokensOriginal) * 100
-        );
-
-        return {
-          structured,
-          stats: {
-            tokensOriginal,
-            tokensCompressed,
-            compressionPercent: Math.max(0, compressionPercent),
-          },
-        };
+        return parseGeminiJson(rawOutput);
       } catch (err: unknown) {
-        lastError = err as Error;
-        console.error(`Attempt ${attempt} failed:`, (err as Error).message);
-        
-        // Wait briefly before retrying (exponential backoff)
-        if (attempt < maxRetries) {
-          await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+        lastError = err instanceof Error ? err : new Error(String(err));
+        if (attempt < maxAttempts && this.retryDelayMs > 0) {
+          await new Promise((resolve) =>
+            setTimeout(resolve, Math.min(attempt * this.retryDelayMs, 5000))
+          );
         }
       }
     }
 
-    throw new Error(`Context analysis failed after ${maxRetries} attempts. Last error: ${lastError?.message}`);
+    throw new Error(
+      `Context analysis failed after ${maxAttempts} attempts. Last error: ${lastError?.message}`
+    );
+  }
+
+  async analyzeConversation(
+    rawText: string,
+    title?: string,
+    options: AnalyzeOptions = {}
+  ): Promise<ContextWithStats> {
+    const mode: ContextMode = options.mode ?? "full";
+    const detectedFiles = options.detectedFiles;
+    const tokensOriginal = estimateTokens(rawText);
+
+    const chunks = splitConversationIntoChunks(rawText, this.chunkSizeChars);
+    const extractedChunks: StructuredContext[] = [];
+
+    for (let i = 0; i < chunks.length; i++) {
+      const parsed = await this.extractSingleChunk(
+        chunks[i],
+        mode,
+        i === 0 || chunks.length === 1 ? detectedFiles : undefined,
+        { index: i + 1, total: chunks.length }
+      );
+      extractedChunks.push(
+        normalizeStructuredContext(parsed, title, undefined, chunks[i])
+      );
+    }
+
+    const structured = mergeStructuredContexts(
+      extractedChunks,
+      title,
+      detectedFiles,
+      rawText
+    );
+
+    if (title && title.trim()) {
+      structured.title = title.trim();
+    }
+
+    const contextJson = JSON.stringify(structured);
+    const tokensCompressed = estimateTokens(contextJson);
+    const compressionPercent =
+      tokensOriginal > 0
+        ? Math.max(0, Math.round(((tokensOriginal - tokensCompressed) / tokensOriginal) * 100))
+        : 0;
+
+    return {
+      structured,
+      stats: {
+        tokensOriginal,
+        tokensCompressed,
+        compressionPercent,
+      },
+    };
   }
 }
 
-export function createContextProcessor(): ContextProcessor {
-  // Collect all configured API keys
+export function createContextProcessor(options?: GeminiProcessorOptions): ContextProcessor {
   const keys = [
     process.env.GEMINI_API_KEY,
     process.env.GEMINI_API_KEY_1,
@@ -184,6 +785,6 @@ export function createContextProcessor(): ContextProcessor {
   if (keys.length === 0) {
     throw new Error("No GEMINI_API_KEY environment variables are set");
   }
-  
-  return new GeminiContextProcessor(keys);
+
+  return new GeminiContextProcessor(keys, options);
 }
