@@ -38,11 +38,31 @@ export async function POST(req: NextRequest) {
 
     const { title, sourceAI, rawText, projectId, mode, detectedFiles } = parsed.data;
 
-    const processor = createContextProcessor();
-    const { structured, stats } = await processor.analyzeConversation(rawText, title, {
-      mode,
-      detectedFiles,
+    // Ensure the authenticated user still exists in the database (e.g. after DB reset)
+    const dbUser = await prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { id: true },
     });
+    if (!dbUser) {
+      return NextResponse.json(
+        { error: "Session expired. Please sign in again." },
+        { status: 401 }
+      );
+    }
+
+    let structured;
+    let stats;
+    try {
+      const processor = createContextProcessor();
+      ({ structured, stats } = await processor.analyzeConversation(rawText, title, {
+        mode,
+        detectedFiles,
+      }));
+    } catch (aiError) {
+      console.error("Context AI extraction error:", aiError);
+      const friendly = toUserFriendlyAnalysisError(aiError);
+      return NextResponse.json({ error: friendly.message }, { status: friendly.statusCode });
+    }
 
     const primaryFileName =
       detectedFiles && detectedFiles.length > 0
@@ -93,8 +113,10 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch (error) {
-    console.error("Context analyze error:", error);
-    const friendly = toUserFriendlyAnalysisError(error);
-    return NextResponse.json({ error: friendly.message }, { status: friendly.statusCode });
+    console.error("Context analyze DB/request error:", error);
+    return NextResponse.json(
+      { error: "Could not save analyzed context. Please try again." },
+      { status: 500 }
+    );
   }
 }
