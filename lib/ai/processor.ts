@@ -110,6 +110,14 @@ export function toUserFriendlyAnalysisError(err: unknown): ProcessorError {
     );
   }
 
+  if (lower.includes("404") || lower.includes("model_not_found") || lower.includes("does not exist")) {
+    return new ProcessorError(
+      "AI model unavailable. Please check provider model settings.",
+      502,
+      "AUTH_ERROR"
+    );
+  }
+
   return new ProcessorError(
     "Could not analyze conversation. Please try again.",
     500,
@@ -127,6 +135,8 @@ const DEFAULT_MODELS = [
 const DEFAULT_GROQ_MODELS = [
   "llama-3.3-70b-versatile",
   "llama-3.1-8b-instant",
+  "openai/gpt-oss-120b",
+  "qwen/qwen3-32b",
 ];
 
 const DEFAULT_CHUNK_SIZE = 25000;
@@ -775,6 +785,31 @@ export class GeminiContextProcessor implements ContextProcessor {
     return parseGeminiJson(String(rawOutput));
   }
 
+  private async discoverGroqModels(apiKey: string): Promise<string[]> {
+    try {
+      const res = await this.fetchImpl("https://api.groq.com/openai/v1/models", {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      const ids: string[] = Array.isArray(data?.data)
+        ? data.data
+            .map((m: { id?: string }) => m?.id)
+            .filter(
+              (id: unknown): id is string =>
+                typeof id === "string" &&
+                !id.includes("whisper") &&
+                !id.includes("guard") &&
+                !id.includes("tts") &&
+                !id.includes("safeguard")
+            )
+        : [];
+      return ids;
+    } catch {
+      return [];
+    }
+  }
+
   private async extractWithGroq(
     chunkText: string,
     mode: ContextMode,
@@ -787,16 +822,34 @@ export class GeminiContextProcessor implements ContextProcessor {
     const prompt = buildExtractionPrompt(mode, detectedFiles, chunkInfo) + safeChunk;
 
     let lastError: Error | null = null;
+    let saw404 = false;
+
     for (const model of this.groqModels) {
       for (const apiKey of this.groqApiKeys) {
         try {
           return await this.callGroq(prompt, apiKey, model);
         } catch (err: unknown) {
           lastError = err instanceof Error ? err : new Error(String(err));
-          console.error(`Groq attempt failed (${model}):`, lastError.message);
+          if (lastError.message.includes("(404)")) saw404 = true;
+          console.error(`Groq attempt failed (${model}): ${lastError.message.replace(/\s+/g, " ").slice(0, 320)}`);
         }
       }
     }
+
+    // If configured models returned 404, query /models dynamically and try the first available chat model
+    if (saw404 && this.groqApiKeys[0]) {
+      const discovered = await this.discoverGroqModels(this.groqApiKeys[0]);
+      const untried = discovered.filter((id) => !this.groqModels.includes(id));
+      for (const model of untried.slice(0, 3)) {
+        try {
+          return await this.callGroq(prompt, this.groqApiKeys[0], model);
+        } catch (err: unknown) {
+          lastError = err instanceof Error ? err : new Error(String(err));
+          console.error(`Groq discovered model failed (${model}): ${lastError.message.replace(/\s+/g, " ").slice(0, 320)}`);
+        }
+      }
+    }
+
     throw lastError ?? new Error("Groq extraction failed");
   }
 
