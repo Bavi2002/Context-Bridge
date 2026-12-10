@@ -9,6 +9,7 @@ import {
   FolderGit2,
   Share2,
   Settings,
+  Shield,
   LogOut,
   Plus,
 } from "lucide-react";
@@ -27,10 +28,15 @@ interface SidebarProps {
     email?: string | null;
     image?: string | null;
   };
+  isAdmin?: boolean;
 }
 
-export default function Sidebar({ user }: SidebarProps) {
+export default function Sidebar({ user, isAdmin = false }: SidebarProps) {
   const pathname = usePathname();
+
+  const items = isAdmin
+    ? [...NAV_ITEMS, { href: "/dashboard/admin", label: "Admin", icon: <Shield size={15} /> }]
+    : NAV_ITEMS;
 
   const isActive = (href: string) =>
     href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(href);
@@ -80,7 +86,7 @@ export default function Sidebar({ user }: SidebarProps) {
 
       <div className={styles.tabRailWrap}>
         <nav className={styles.tabRail} aria-label="Workspace navigation">
-          {NAV_ITEMS.map((item) => {
+          {items.map((item) => {
             const active = isActive(item.href);
             return (
               <Link

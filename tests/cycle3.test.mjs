@@ -206,3 +206,72 @@ test("Cycle 3.6: Chrome extension manifest obeys Chrome Web Store MV3 minimum-pe
   assert.equal(manifest.optional_host_permissions, undefined, "Localhost or optional host permissions must be removed for production CWS submission");
   assert.ok(manifest.homepage_url?.startsWith("https://"));
 });
+
+test("Cycle 3.7: Groq fallback recovers from Gemini 429 and all-exhausted 429 returns clean 'Quota exceeded' message without raw JSON", async () => {
+  const urlsCalled = [];
+  const groqSuccessFetch = async (url) => {
+    urlsCalled.push(String(url));
+    if (String(url).includes("generativelanguage.googleapis.com")) {
+      return {
+        ok: false,
+        status: 429,
+        text: async () => '{"error":{"code":429,"message":"RESOURCE_EXHAUSTED raw details"}}',
+      };
+    }
+    if (String(url).includes("api.groq.com")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  title: "Groq Recovered Context",
+                  summary: "Extracted via Groq fallback.",
+                  requirements: ["Support Groq fallback"],
+                }),
+              },
+            },
+          ],
+        }),
+      };
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  };
+
+  const processorWithGroq = new processorMod.GeminiContextProcessor(["gemini-key-1"], {
+    groqApiKeys: ["groq-key-1"],
+    models: ["gemini-2.5-flash"],
+    fetchImpl: groqSuccessFetch,
+    retryDelayMs: 0,
+  });
+
+  const recovered = await processorWithGroq.analyzeConversation("User:\nUse Groq fallback.\nAssistant:\nDone.");
+  assert.equal(recovered.structured.title, "Groq Recovered Context");
+  assert.ok(urlsCalled.some((u) => u.includes("api.groq.com")), "Should fall back to Groq on Gemini 429");
+
+  const all429Fetch = async () => ({
+    ok: false,
+    status: 429,
+    text: async () => '{"error":{"code":429,"message":"secret raw google payload"}}',
+  });
+
+  const exhaustedProcessor = new processorMod.GeminiContextProcessor(["gemini-key-1"], {
+    groqApiKeys: ["groq-key-1"],
+    models: ["gemini-2.5-flash"],
+    groqModels: ["llama-3.3-70b-versatile"],
+    fetchImpl: all429Fetch,
+    retryDelayMs: 0,
+  });
+
+  await assert.rejects(
+    () => exhaustedProcessor.analyzeConversation("User:\nHello\nAssistant:\nHi"),
+    (err) => {
+      assert.equal(err.statusCode, 429);
+      assert.match(err.message, /Quota exceeded/i);
+      assert.doesNotMatch(err.message, /RESOURCE_EXHAUSTED|secret raw google payload|\{"error"/);
+      return true;
+    }
+  );
+});

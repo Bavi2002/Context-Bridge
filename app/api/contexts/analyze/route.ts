@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { createContextProcessor } from "@/lib/ai/processor";
+import { createContextProcessor, toUserFriendlyAnalysisError } from "@/lib/ai/processor";
 import { z } from "zod";
 
 const detectedFileSchema = z.object({
@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (error) {
     console.error("Context analyze error:", error);
-    const message = error instanceof Error ? error.message : "Analysis failed";
-    return NextResponse.json({ error: message }, { status: 500 });
+    const friendly = toUserFriendlyAnalysisError(error);
+    return NextResponse.json({ error: friendly.message }, { status: friendly.statusCode });
   }
 }

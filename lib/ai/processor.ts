@@ -20,17 +20,90 @@ export interface ContextProcessor {
 
 export interface GeminiProcessorOptions {
   models?: string[];
+  groqApiKeys?: string[];
+  groqModels?: string[];
   chunkSizeChars?: number;
   maxOutputTokens?: number;
   retryDelayMs?: number;
   fetchImpl?: typeof fetch;
 }
 
+export type ProcessorErrorCode =
+  | "QUOTA_EXCEEDED"
+  | "SERVICE_UNAVAILABLE"
+  | "AUTH_ERROR"
+  | "ANALYSIS_FAILED";
+
+export class ProcessorError extends Error {
+  statusCode: number;
+  code: ProcessorErrorCode;
+
+  constructor(message: string, statusCode = 500, code: ProcessorErrorCode = "ANALYSIS_FAILED") {
+    super(message);
+    this.name = "ProcessorError";
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+}
+
+export function toUserFriendlyAnalysisError(err: unknown): ProcessorError {
+  if (err instanceof ProcessorError) {
+    return err;
+  }
+  const msg = err instanceof Error ? err.message : String(err || "");
+  const lower = msg.toLowerCase();
+
+  if (
+    lower.includes("429") ||
+    lower.includes("quota") ||
+    lower.includes("rate limit") ||
+    lower.includes("resource_exhausted") ||
+    lower.includes("too many requests")
+  ) {
+    return new ProcessorError("Quota exceeded. Please try again in a moment.", 429, "QUOTA_EXCEEDED");
+  }
+
+  if (lower.includes("401") || lower.includes("403") || lower.includes("api_key_invalid")) {
+    return new ProcessorError(
+      "AI service configuration error. Please try again later.",
+      502,
+      "AUTH_ERROR"
+    );
+  }
+
+  if (
+    lower.includes("503") ||
+    lower.includes("502") ||
+    lower.includes("500") ||
+    lower.includes("timeout") ||
+    lower.includes("timed out") ||
+    lower.includes("aborted") ||
+    lower.includes("overloaded")
+  ) {
+    return new ProcessorError(
+      "AI service is temporarily busy. Please try again shortly.",
+      503,
+      "SERVICE_UNAVAILABLE"
+    );
+  }
+
+  return new ProcessorError(
+    "Could not analyze conversation. Please try again.",
+    500,
+    "ANALYSIS_FAILED"
+  );
+}
+
 const DEFAULT_MODELS = [
   "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
   "gemini-2.0-flash",
-  "gemini-flash-latest",
-  "gemini-pro-latest",
+  "gemini-2.0-flash-lite",
+];
+
+const DEFAULT_GROQ_MODELS = [
+  "llama-3.3-70b-versatile",
+  "llama-3.1-8b-instant",
 ];
 
 const DEFAULT_CHUNK_SIZE = 45000;
@@ -612,6 +685,8 @@ export function mergeStructuredContexts(
 export class GeminiContextProcessor implements ContextProcessor {
   private apiKeys: string[];
   private models: string[];
+  private groqApiKeys: string[];
+  private groqModels: string[];
   private chunkSizeChars: number;
   private maxOutputTokens: number;
   private retryDelayMs: number;
@@ -619,14 +694,76 @@ export class GeminiContextProcessor implements ContextProcessor {
 
   constructor(apiKeys: string[], options: GeminiProcessorOptions = {}) {
     this.apiKeys = apiKeys.filter(Boolean);
-    if (this.apiKeys.length === 0) {
-      throw new Error("No GEMINI_API_KEY values provided");
+    this.groqApiKeys = (options.groqApiKeys ?? []).filter(Boolean);
+    if (this.apiKeys.length === 0 && this.groqApiKeys.length === 0) {
+      throw new ProcessorError(
+        "AI service configuration error. No API keys configured.",
+        500,
+        "AUTH_ERROR"
+      );
     }
     this.models = options.models?.length ? options.models : DEFAULT_MODELS;
+    this.groqModels = options.groqModels?.length ? options.groqModels : DEFAULT_GROQ_MODELS;
     this.chunkSizeChars = options.chunkSizeChars ?? DEFAULT_CHUNK_SIZE;
     this.maxOutputTokens = options.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS;
-    this.retryDelayMs = options.retryDelayMs ?? 1000;
+    this.retryDelayMs = options.retryDelayMs ?? 250;
     this.fetchImpl = options.fetchImpl ?? fetch;
+  }
+
+  private async callGroq(
+    prompt: string,
+    apiKey: string,
+    model: string
+  ): Promise<Record<string, unknown>> {
+    const signal =
+      typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+        ? AbortSignal.timeout(25000)
+        : undefined;
+
+    const response = await this.fetchImpl("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.1,
+        max_tokens: this.maxOutputTokens,
+        response_format: { type: "json_object" },
+        messages: [{ role: "user", content: prompt }],
+      }),
+      ...(signal ? { signal } : {}),
+    });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      if (response.status === 429) {
+        throw new Error(`Groq rate limit exceeded (429): ${errText}`);
+      }
+      throw new Error(`Groq API error (${response.status}): ${errText}`);
+    }
+
+    const data = await response.json();
+    const rawOutput = data.choices?.[0]?.message?.content || "";
+    if (!String(rawOutput).trim()) {
+      throw new Error("Empty Groq response");
+    }
+    return parseGeminiJson(String(rawOutput));
+  }
+
+  private async extractWithGroq(prompt: string): Promise<Record<string, unknown>> {
+    let lastError: Error | null = null;
+    for (const model of this.groqModels) {
+      for (const apiKey of this.groqApiKeys) {
+        try {
+          return await this.callGroq(prompt, apiKey, model);
+        } catch (err: unknown) {
+          lastError = err instanceof Error ? err : new Error(String(err));
+        }
+      }
+    }
+    throw lastError ?? new Error("Groq extraction failed");
   }
 
   private async extractSingleChunk(
@@ -636,7 +773,17 @@ export class GeminiContextProcessor implements ContextProcessor {
     chunkInfo?: { index: number; total: number }
   ): Promise<Record<string, unknown>> {
     const prompt = buildExtractionPrompt(mode, detectedFiles, chunkInfo) + chunkText;
-    const maxAttempts = Math.max(5, this.apiKeys.length * 2 + this.models.length);
+
+    // If only Groq keys are configured, go straight to Groq
+    if (this.apiKeys.length === 0 && this.groqApiKeys.length > 0) {
+      try {
+        return await this.extractWithGroq(prompt);
+      } catch (err) {
+        throw toUserFriendlyAnalysisError(err);
+      }
+    }
+
+    const maxAttempts = Math.max(4, Math.min(this.apiKeys.length * 2 + this.models.length, 8));
 
     let lastError: Error | null = null;
     let currentKeyIndex = 0;
@@ -646,6 +793,7 @@ export class GeminiContextProcessor implements ContextProcessor {
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const apiKey = this.apiKeys[currentKeyIndex];
       const model = this.models[currentModelIndex];
+      let switchedEndpoint = false;
 
       try {
         const generationConfig: Record<string, unknown> = {
@@ -656,6 +804,11 @@ export class GeminiContextProcessor implements ContextProcessor {
           generationConfig.responseMimeType = "application/json";
         }
 
+        const signal =
+          typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+            ? AbortSignal.timeout(25000)
+            : undefined;
+
         const response = await this.fetchImpl(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
           {
@@ -665,6 +818,7 @@ export class GeminiContextProcessor implements ContextProcessor {
               contents: [{ parts: [{ text: prompt }] }],
               generationConfig,
             }),
+            ...(signal ? { signal } : {}),
           }
         );
 
@@ -672,21 +826,30 @@ export class GeminiContextProcessor implements ContextProcessor {
           const errText = await response.text();
 
           if (response.status === 429) {
-            currentKeyIndex = (currentKeyIndex + 1) % this.apiKeys.length;
-            if (attempt % this.apiKeys.length === 0 && currentModelIndex < this.models.length - 1) {
+            if (this.apiKeys.length > 1) {
+              currentKeyIndex = (currentKeyIndex + 1) % this.apiKeys.length;
+              switchedEndpoint = true;
+            }
+            if (
+              (this.apiKeys.length === 1 || attempt % this.apiKeys.length === 0) &&
+              currentModelIndex < this.models.length - 1
+            ) {
               currentModelIndex++;
+              switchedEndpoint = true;
             }
             throw new Error(`Rate limit exceeded (429): ${errText}`);
           }
 
           if (response.status === 400 && useJsonMimeType && errText.includes("responseMimeType")) {
             useJsonMimeType = false;
+            switchedEndpoint = true;
             throw new Error(`Retrying without responseMimeType: ${errText}`);
           }
 
           if (response.status >= 500 || response.status === 404) {
             if (currentModelIndex < this.models.length - 1) {
               currentModelIndex++;
+              switchedEndpoint = true;
             }
             throw new Error(`Model API error (${response.status}): ${errText}`);
           }
@@ -706,17 +869,26 @@ export class GeminiContextProcessor implements ContextProcessor {
         return parseGeminiJson(rawOutput);
       } catch (err: unknown) {
         lastError = err instanceof Error ? err : new Error(String(err));
-        if (attempt < maxAttempts && this.retryDelayMs > 0) {
+        // Skip sleeping when immediately switching to a fresh key/model
+        if (!switchedEndpoint && attempt < maxAttempts && this.retryDelayMs > 0) {
           await new Promise((resolve) =>
-            setTimeout(resolve, Math.min(attempt * this.retryDelayMs, 5000))
+            setTimeout(resolve, Math.min(attempt * this.retryDelayMs, 1000))
           );
         }
       }
     }
 
-    throw new Error(
-      `Context analysis failed after ${maxAttempts} attempts. Last error: ${lastError?.message}`
-    );
+    // Fallback to Groq if configured and Gemini exhausted/failed
+    if (this.groqApiKeys.length > 0) {
+      try {
+        return await this.extractWithGroq(prompt);
+      } catch (groqErr: unknown) {
+        lastError = groqErr instanceof Error ? groqErr : new Error(String(groqErr));
+      }
+    }
+
+    console.error("Context analysis internal failure:", lastError?.message);
+    throw toUserFriendlyAnalysisError(lastError);
   }
 
   async analyzeConversation(
@@ -729,19 +901,24 @@ export class GeminiContextProcessor implements ContextProcessor {
     const tokensOriginal = estimateTokens(rawText);
 
     const chunks = splitConversationIntoChunks(rawText, this.chunkSizeChars);
-    const extractedChunks: StructuredContext[] = [];
+    const extractedChunks: StructuredContext[] = new Array(chunks.length);
 
-    for (let i = 0; i < chunks.length; i++) {
-      const parsed = await this.extractSingleChunk(
-        chunks[i],
-        mode,
-        i === 0 || chunks.length === 1 ? detectedFiles : undefined,
-        { index: i + 1, total: chunks.length }
-      );
-      extractedChunks.push(
-        normalizeStructuredContext(parsed, title, undefined, chunks[i])
-      );
-    }
+    // Process up to 2 chunks concurrently to cut multi-chunk latency
+    const concurrency = chunks.length > 1 ? 2 : 1;
+    let cursor = 0;
+    const workers = Array.from({ length: concurrency }, async () => {
+      while (cursor < chunks.length) {
+        const idx = cursor++;
+        const parsed = await this.extractSingleChunk(
+          chunks[idx],
+          mode,
+          idx === 0 || chunks.length === 1 ? detectedFiles : undefined,
+          { index: idx + 1, total: chunks.length }
+        );
+        extractedChunks[idx] = normalizeStructuredContext(parsed, title, undefined, chunks[idx]);
+      }
+    });
+    await Promise.all(workers);
 
     const structured = mergeStructuredContexts(
       extractedChunks,
@@ -772,19 +949,47 @@ export class GeminiContextProcessor implements ContextProcessor {
   }
 }
 
-export function createContextProcessor(options?: GeminiProcessorOptions): ContextProcessor {
-  const keys = [
-    process.env.GEMINI_API_KEY,
-    process.env.GEMINI_API_KEY_1,
-    process.env.GEMINI_API_KEY_2,
-    process.env.GEMINI_API_KEY_3,
-    process.env.GEMINI_API_KEY_4,
-    process.env.GEMINI_API_KEY_5,
-  ].filter(Boolean) as string[];
+function parseEnvKeyList(singleKeys: Array<string | undefined>, csvKeys?: string): string[] {
+  const fromCsv = (csvKeys || "")
+    .split(",")
+    .map((k) => k.trim())
+    .filter(Boolean);
+  return Array.from(new Set([...singleKeys.filter(Boolean) as string[], ...fromCsv]));
+}
 
-  if (keys.length === 0) {
-    throw new Error("No GEMINI_API_KEY environment variables are set");
+export function createContextProcessor(options?: GeminiProcessorOptions): ContextProcessor {
+  const geminiKeys = parseEnvKeyList(
+    [
+      process.env.GEMINI_API_KEY,
+      process.env.GEMINI_API_KEY_1,
+      process.env.GEMINI_API_KEY_2,
+      process.env.GEMINI_API_KEY_3,
+      process.env.GEMINI_API_KEY_4,
+      process.env.GEMINI_API_KEY_5,
+    ],
+    process.env.GEMINI_API_KEYS
+  );
+
+  const groqKeys = parseEnvKeyList(
+    [
+      process.env.GROQ_API_KEY,
+      process.env.GROQ_API_KEY_1,
+      process.env.GROQ_API_KEY_2,
+      process.env.GROQ_API_KEY_3,
+    ],
+    process.env.GROQ_API_KEYS
+  );
+
+  if (geminiKeys.length === 0 && groqKeys.length === 0) {
+    throw new ProcessorError(
+      "AI service configuration error. No API keys configured.",
+      500,
+      "AUTH_ERROR"
+    );
   }
 
-  return new GeminiContextProcessor(keys, options);
+  return new GeminiContextProcessor(geminiKeys, {
+    ...options,
+    groqApiKeys: options?.groqApiKeys ?? groqKeys,
+  });
 }
