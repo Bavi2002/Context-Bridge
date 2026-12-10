@@ -61,7 +61,10 @@ export async function POST(req: NextRequest) {
     } catch (aiError) {
       console.error("Context AI extraction error:", aiError);
       const friendly = toUserFriendlyAnalysisError(aiError);
-      return NextResponse.json({ error: friendly.message }, { status: friendly.statusCode });
+      return NextResponse.json(
+        { error: friendly.message, code: friendly.code },
+        { status: friendly.statusCode }
+      );
     }
 
     const primaryFileName =
@@ -115,7 +118,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     console.error("Context analyze DB/request error:", error);
     return NextResponse.json(
-      { error: "Could not save analyzed context. Please try again." },
+      { error: "Could not save analyzed context. Please try again.", code: "DB_ERROR" },
       { status: 500 }
     );
   }
