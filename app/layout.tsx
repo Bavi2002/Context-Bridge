@@ -27,6 +27,9 @@ export const metadata: Metadata = {
       "Start anywhere. Continue anywhere. Carry your AI conversation context across ChatGPT, Claude, Gemini, and Grok.",
     type: "website",
   },
+  verification: {
+    google: "vWLZWk5KZgyquSq6WKfJcJhKgI2PmPWanX67sSeTZ8w",
+  },
 };
 
 export default function RootLayout({
