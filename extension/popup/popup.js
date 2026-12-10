@@ -34,6 +34,36 @@ function clearError() {
   hideElement("error-banner");
 }
 
+async function getConversationFromTab(tabId) {
+  let response = null;
+  try {
+    response = await chrome.tabs.sendMessage(tabId, { action: "getConversation" });
+  } catch {}
+
+  if (response && response.version === "0.2.0" && response.text && response.text.trim().length >= 10) {
+    return response;
+  }
+
+  // Re-inject latest content script and invoke directly to bypass any stale listener
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    files: ["content/content.js"],
+  });
+  const [execResult] = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: () => window.ContextBridgeContent?.getConversationPayload?.() || null,
+  });
+  if (execResult?.result?.text) {
+    return execResult.result;
+  }
+
+  try {
+    return await chrome.tabs.sendMessage(tabId, { action: "getConversation" });
+  } catch {
+    return response;
+  }
+}
+
 async function fetchGeneratedPrompt(contextId, provider, mode) {
   const res = await fetch(`${APP_URL}/api/contexts/${contextId}/generate-prompt`, {
     method: "POST",
