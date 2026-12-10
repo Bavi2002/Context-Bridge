@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "ContextBridge",
+  "name": "ContextBridge — AI Chat Context Transfer",
   "version": "0.2.1",
-  "description": "Extract AI conversation context, track uploaded files, and continue seamlessly across ChatGPT, Claude, Gemini, and Grok.",
+  "description": "Transfer AI chat context, code, and file checklists across ChatGPT, Claude, Gemini, and Grok when you hit message limits.",
   "homepage_url": "https://context-bridge-blue.vercel.app",
   "permissions": ["activeTab", "storage", "scripting"],
   "host_permissions": [
