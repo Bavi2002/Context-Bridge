@@ -133,10 +133,11 @@ const DEFAULT_MODELS = [
 ];
 
 const DEFAULT_GROQ_MODELS = [
-  "llama-3.3-70b-versatile",
-  "llama-3.1-8b-instant",
   "openai/gpt-oss-120b",
   "qwen/qwen3-32b",
+  "openai/gpt-oss-20b",
+  "llama-3.3-70b-versatile",
+  "llama-3.1-8b-instant",
 ];
 
 const DEFAULT_CHUNK_SIZE = 25000;
@@ -720,6 +721,7 @@ export class GeminiContextProcessor implements ContextProcessor {
   private models: string[];
   private groqApiKeys: string[];
   private groqModels: string[];
+  private deadGroqModels = new Set<string>();
   private chunkSizeChars: number;
   private maxOutputTokens: number;
   private retryDelayMs: number;
@@ -825,12 +827,18 @@ export class GeminiContextProcessor implements ContextProcessor {
     let saw404 = false;
 
     for (const model of this.groqModels) {
+      if (this.deadGroqModels.has(model)) continue;
       for (const apiKey of this.groqApiKeys) {
         try {
           return await this.callGroq(prompt, apiKey, model);
         } catch (err: unknown) {
           lastError = err instanceof Error ? err : new Error(String(err));
-          if (lastError.message.includes("(404)")) saw404 = true;
+          if (lastError.message.includes("(404)")) {
+            saw404 = true;
+            this.deadGroqModels.add(model);
+            console.error(`Groq model unavailable (${model}), skipping for remaining chunks.`);
+            break;
+          }
           console.error(`Groq attempt failed (${model}): ${lastError.message.replace(/\s+/g, " ").slice(0, 320)}`);
         }
       }
