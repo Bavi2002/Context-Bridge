@@ -3,7 +3,7 @@ import Script from "next/script";
 import "./globals.css";
 import Providers from "./Providers";
 
-const GA_MEASUREMENT_ID = "G-SZ330FVWTV";
+const GA_MEASUREMENT_ID = "G-X5ZQHHGBC2";
 
 export const metadata: Metadata = {
   title: {

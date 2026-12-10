@@ -63,9 +63,17 @@ export function toUserFriendlyAnalysisError(err: unknown): ProcessorError {
     return new ProcessorError("Quota exceeded. Please try again in a moment.", 429, "QUOTA_EXCEEDED");
   }
 
-  if (lower.includes("401") || lower.includes("403") || lower.includes("api_key_invalid")) {
+  if (
+    lower.includes("401") ||
+    lower.includes("403") ||
+    lower.includes("api_key_invalid") ||
+    lower.includes("invalid_api_key") ||
+    lower.includes("api key expired") ||
+    lower.includes("key not valid") ||
+    lower.includes("permission_denied")
+  ) {
     return new ProcessorError(
-      "AI service configuration error. Please try again later.",
+      "AI service configuration error. Please check your API key.",
       502,
       "AUTH_ERROR"
     );
@@ -78,12 +86,23 @@ export function toUserFriendlyAnalysisError(err: unknown): ProcessorError {
     lower.includes("timeout") ||
     lower.includes("timed out") ||
     lower.includes("aborted") ||
-    lower.includes("overloaded")
+    lower.includes("overloaded") ||
+    lower.includes("fetch failed") ||
+    lower.includes("econnrefused") ||
+    lower.includes("enotfound")
   ) {
     return new ProcessorError(
       "AI service is temporarily busy. Please try again shortly.",
       503,
       "SERVICE_UNAVAILABLE"
+    );
+  }
+
+  if (lower.includes("empty") || lower.includes("json")) {
+    return new ProcessorError(
+      "AI returned an incomplete response. Please try again.",
+      502,
+      "ANALYSIS_FAILED"
     );
   }
 
@@ -106,7 +125,7 @@ const DEFAULT_GROQ_MODELS = [
   "llama-3.1-8b-instant",
 ];
 
-const DEFAULT_CHUNK_SIZE = 45000;
+const DEFAULT_CHUNK_SIZE = 25000;
 const DEFAULT_MAX_OUTPUT_TOKENS = 8192;
 
 export function estimateTokens(text: string): number {
@@ -844,6 +863,18 @@ export class GeminiContextProcessor implements ContextProcessor {
             useJsonMimeType = false;
             switchedEndpoint = true;
             throw new Error(`Retrying without responseMimeType: ${errText}`);
+          }
+
+          if (response.status === 400) {
+            if (this.apiKeys.length > 1) {
+              currentKeyIndex = (currentKeyIndex + 1) % this.apiKeys.length;
+              switchedEndpoint = true;
+            }
+            if (currentModelIndex < this.models.length - 1) {
+              currentModelIndex++;
+              switchedEndpoint = true;
+            }
+            throw new Error(`Gemini API error (400): ${errText}`);
           }
 
           if (response.status >= 500 || response.status === 404) {
