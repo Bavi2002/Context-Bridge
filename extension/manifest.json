@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ContextBridge — AI Chat Context Transfer",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Transfer AI chat context, code, and file checklists across ChatGPT, Claude, Gemini, and Grok when you hit message limits.",
   "homepage_url": "https://context-bridge-blue.vercel.app",
   "permissions": ["activeTab", "storage", "scripting"],
