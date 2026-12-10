@@ -55,10 +55,14 @@ export function toUserFriendlyAnalysisError(err: unknown): ProcessorError {
 
   if (
     lower.includes("429") ||
+    lower.includes("413") ||
     lower.includes("quota") ||
     lower.includes("rate limit") ||
+    lower.includes("rate_limit_exceeded") ||
     lower.includes("resource_exhausted") ||
-    lower.includes("too many requests")
+    lower.includes("too many requests") ||
+    lower.includes("too large") ||
+    lower.includes("tokens per minute")
   ) {
     return new ProcessorError("Quota exceeded. Please try again in a moment.", 429, "QUOTA_EXCEEDED");
   }
@@ -748,7 +752,7 @@ export class GeminiContextProcessor implements ContextProcessor {
       body: JSON.stringify({
         model,
         temperature: 0.1,
-        max_tokens: this.maxOutputTokens,
+        max_tokens: Math.min(this.maxOutputTokens, 4096),
         response_format: { type: "json_object" },
         messages: [{ role: "user", content: prompt }],
       }),
@@ -771,7 +775,17 @@ export class GeminiContextProcessor implements ContextProcessor {
     return parseGeminiJson(String(rawOutput));
   }
 
-  private async extractWithGroq(prompt: string): Promise<Record<string, unknown>> {
+  private async extractWithGroq(
+    chunkText: string,
+    mode: ContextMode,
+    detectedFiles?: DetectedFileHint[],
+    chunkInfo?: { index: number; total: number }
+  ): Promise<Record<string, unknown>> {
+    // Groq free tier has tighter TPM limits (~6K-12K tokens/req), so cap chunk size if needed
+    const safeChunk =
+      chunkText.length > 14000 ? chunkText.slice(0, 14000) : chunkText;
+    const prompt = buildExtractionPrompt(mode, detectedFiles, chunkInfo) + safeChunk;
+
     let lastError: Error | null = null;
     for (const model of this.groqModels) {
       for (const apiKey of this.groqApiKeys) {
@@ -779,6 +793,7 @@ export class GeminiContextProcessor implements ContextProcessor {
           return await this.callGroq(prompt, apiKey, model);
         } catch (err: unknown) {
           lastError = err instanceof Error ? err : new Error(String(err));
+          console.error(`Groq attempt failed (${model}):`, lastError.message);
         }
       }
     }
@@ -796,8 +811,10 @@ export class GeminiContextProcessor implements ContextProcessor {
     // If only Groq keys are configured, go straight to Groq
     if (this.apiKeys.length === 0 && this.groqApiKeys.length > 0) {
       try {
-        return await this.extractWithGroq(prompt);
+        return await this.extractWithGroq(chunkText, mode, detectedFiles, chunkInfo);
       } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error("Context analysis internal failure (Groq):", msg);
         throw toUserFriendlyAnalysisError(err);
       }
     }
@@ -912,7 +929,7 @@ export class GeminiContextProcessor implements ContextProcessor {
     // Fallback to Groq if configured and Gemini exhausted/failed
     if (this.groqApiKeys.length > 0) {
       try {
-        return await this.extractWithGroq(prompt);
+        return await this.extractWithGroq(chunkText, mode, detectedFiles, chunkInfo);
       } catch (groqErr: unknown) {
         lastError = groqErr instanceof Error ? groqErr : new Error(String(groqErr));
       }
