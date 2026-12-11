@@ -67,8 +67,8 @@ export default async function AdminPage() {
 
       <div className={styles.pageContent}>
         {/* System Telemetry Strip */}
-        <section className={styles.telemetryFrame}>
-          <div className={styles.telemetryMetric} style={{ borderLeft: "none" }}>
+        <section className={`${styles.telemetryFrame} ${styles.telemetryFrameFour}`}>
+          <div className={styles.telemetryMetric}>
             <div className={styles.telemetryLabel}>
               <span>REGISTERED USERS</span>
               <Users size={13} />

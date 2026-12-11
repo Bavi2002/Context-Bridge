@@ -510,8 +510,10 @@
 }
 
 @media (max-width: 768px) {
-  .pageHeader { padding: 20px; }
-  .content { padding: 0 20px 32px; }
+  .pageHeader { padding: 20px 16px 16px; }
+  .content { padding: 0 16px 32px; }
   .headerActions { flex-wrap: wrap; }
-  .statsRow { flex-wrap: wrap; }
+  .statsRow { flex-wrap: wrap; gap: 16px; padding: 14px 16px; }
+  .editableAdd, .shareUrlBox { flex-wrap: wrap; }
+  .editableItem { flex-wrap: wrap; }
 }

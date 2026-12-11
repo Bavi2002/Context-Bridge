@@ -238,6 +238,14 @@
   box-shadow: var(--shadow-sm);
 }
 
+.telemetryFrameFour {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.telemetryFrameFour .telemetryMetric:first-child {
+  border-left: none;
+}
+
 .telemetryLead {
   padding: 24px 26px;
   display: flex;
@@ -554,7 +562,7 @@
 /* ===== Seamless 1px Matrix (Projects) ===== */
 .matrixGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: 1px;
   background: var(--border);
   border: 1px solid var(--border);
@@ -671,6 +679,15 @@
   .telemetryMetric:nth-child(2) {
     border-left: none;
   }
+  .telemetryFrameFour {
+    grid-template-columns: 1fr 1fr;
+  }
+  .telemetryFrameFour .telemetryMetric:nth-child(odd) {
+    border-left: none;
+  }
+  .telemetryFrameFour .telemetryMetric:nth-child(n+3) {
+    border-top: 1px solid var(--border);
+  }
   .overviewSplit {
     grid-template-columns: 1fr;
   }
@@ -681,27 +698,64 @@
   .tabRail,
   .pageHeader,
   .pageContent {
-    padding-left: 18px;
-    padding-right: 18px;
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .pageHeader {
+    padding-top: 20px;
+    padding-bottom: 16px;
   }
   .breadcrumbSlash,
   .workspaceChip {
     display: none;
   }
-  .telemetryFrame {
+  .telemetryFrame,
+  .telemetryFrameFour {
     grid-template-columns: 1fr;
   }
   .telemetryMetric {
-    border-left: none;
+    border-left: none !important;
     border-top: 1px solid var(--border);
+  }
+  .telemetryFrameFour .telemetryMetric:first-child {
+    border-top: none;
   }
   .ledgerRow {
     flex-direction: column;
     align-items: flex-start;
+    padding: 14px 16px;
+    gap: 10px;
   }
   .ledgerRowRight {
     width: 100%;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 480px) {
+  .topBar {
+    height: 54px;
+    gap: 8px;
+  }
+  .brandLink {
+    font-size: 13.5px;
+    gap: 7px;
+  }
+  .topBarRight {
+    gap: 6px;
+  }
+  .userAvatar {
+    display: none;
+  }
+  .telemetryLead,
+  .telemetryMetric {
+    padding: 18px 16px;
+  }
+  .pageTitle,
+  .telemetryGreeting {
+    font-size: 20px;
   }
 }
 

@@ -282,5 +282,6 @@
   .nav { padding: 0 16px; }
   .container { padding: 24px 16px 40px; }
   .grid { grid-template-columns: 1fr; }
-  .continueSection { padding: 22px; }
+  .continueSection { padding: 20px 18px; }
+  .promptActions { flex-direction: column; align-items: stretch; }
 }

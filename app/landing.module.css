@@ -266,9 +266,9 @@
 }
 
 .heroTitle {
-  font-size: clamp(40px, 5.4vw, 68px);
+  font-size: clamp(32px, 5.2vw, 68px);
   font-weight: 800;
-  line-height: 1.02;
+  line-height: 1.04;
   letter-spacing: -0.045em;
   color: #0A0A0A;
 }
@@ -738,6 +738,105 @@
   color: #525252;
 }
 
+/* ===== Browser Extension Download Section ===== */
+.extensionSection {
+  padding: 76px 0;
+  background: #FFFFFF;
+  border-bottom: 1px solid #E5E5E5;
+}
+
+.extensionFrame {
+  background: #0A0A0A;
+  color: #FFFFFF;
+  border: 1px solid #0A0A0A;
+  border-radius: 10px;
+  display: grid;
+  grid-template-columns: 1.25fr 0.75fr;
+  overflow: hidden;
+  box-shadow: 0 24px 48px -18px rgba(0, 0, 0, 0.16);
+}
+
+.extensionMain {
+  padding: 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 22px;
+}
+
+.extensionTitle {
+  font-size: clamp(26px, 3.2vw, 36px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  color: #FFFFFF;
+}
+
+.extensionDesc {
+  font-size: 15px;
+  line-height: 1.65;
+  color: #A3A3A3;
+  max-width: 540px;
+}
+
+.extensionBtnRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.btnSolidWhite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  background: #FFFFFF;
+  color: #0A0A0A;
+  border: 1px solid #FFFFFF;
+  border-radius: 6px;
+  padding: 11px 20px;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+  white-space: nowrap;
+}
+
+.btnSolidWhite:hover {
+  background: #F5F5F5;
+}
+
+.extensionMetaSide {
+  background: #141414;
+  border-left: 1px solid #262626;
+  padding: 36px 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+}
+
+.extensionSpecRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 14px;
+  background: #0A0A0A;
+  border: 1px solid #262626;
+  border-radius: 6px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  color: #E5E5E5;
+}
+
+.extensionSpecTag {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #D9480F;
+}
+
 /* ===== Split Privacy & Final CTA Frame ===== */
 .closingSection {
   padding: 80px 0;
@@ -875,8 +974,13 @@
   .bentoRowTop,
   .bentoRowBottom,
   .workflowStrip,
+  .extensionFrame,
   .closingGrid {
     grid-template-columns: 1fr;
+  }
+  .extensionMetaSide {
+    border-left: none;
+    border-top: 1px solid #262626;
   }
   .specimenPaneLeft {
     border-right: none;
@@ -898,7 +1002,14 @@
 
 @media (max-width: 760px) {
   .nav {
-    padding: 0 18px;
+    padding: 0 16px;
+    top: 10px;
+    margin-top: 10px;
+  }
+  .navInner {
+    height: 50px;
+    padding: 0 8px 0 12px;
+    gap: 8px;
   }
   .navStatusPill,
   .navLinks {
@@ -909,24 +1020,72 @@
 @media (max-width: 640px) {
   .container,
   .footerInner {
-    padding: 0 18px;
+    padding: 0 16px;
+  }
+  .specimenHeader {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 10px 14px;
+    font-size: 10.5px;
+  }
+  .specimenPaneLeft,
+  .specimenPaneRight {
+    padding: 18px 16px;
+  }
+  .artifactReupload {
+    flex-wrap: wrap;
   }
   .matrixTable,
   .privacyGridList {
     grid-template-columns: 1fr;
   }
   .hero {
-    padding: 40px 0 48px;
+    padding: 32px 0 44px;
   }
   .bentoSection,
   .workflowSection,
+  .extensionSection,
   .closingSection {
-    padding: 56px 0;
+    padding: 48px 0;
+  }
+  .extensionMain {
+    padding: 28px 22px;
+  }
+  .extensionMetaSide {
+    padding: 22px;
   }
   .closingPrivacy,
   .closingCta,
   .bentoCell,
   .bentoCellDark {
-    padding: 24px;
+    padding: 22px 20px;
+  }
+  .footerLinks {
+    gap: 12px 18px;
+  }
+}
+
+@media (max-width: 480px) {
+  .logo {
+    font-size: 13.5px;
+    gap: 7px;
+  }
+  .navSignIn {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+  .navLaunchBtn {
+    padding: 7px 11px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  .heroCtaRow a,
+  .extensionBtnRow a,
+  .closingCtaButtons a {
+    width: 100%;
+    justify-content: center;
+  }
+  .statHero {
+    font-size: 44px;
   }
 }

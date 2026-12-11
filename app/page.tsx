@@ -8,7 +8,11 @@ import {
   Check,
   ShieldCheck,
   Terminal,
+  Download,
 } from "lucide-react";
+
+const EXTENSION_STORE_URL =
+  "https://chromewebstore.google.com/detail/eommepjlmfikcglmimhbllkohlhphndj?utm_source=item-share-cb";
 import styles from "./landing.module.css";
 
 const PRESERVED_FIELDS = [
@@ -107,12 +111,18 @@ export default function LandingPage() {
               </p>
 
               <div className={styles.heroCtaRow}>
-                <Link href="/auth/signup" className={styles.btnSolidBlack}>
+                <a
+                  href={EXTENSION_STORE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={styles.btnSolidBlack}
+                >
+                  <Download size={15} />
+                  <span>Add Browser Extension</span>
+                </a>
+                <Link href="/auth/signup" className={styles.btnOutline}>
                   Open Workspace
                   <ArrowRight size={15} />
-                </Link>
-                <Link href="#workflow" className={styles.btnOutline}>
-                  Read Workflow
                 </Link>
               </div>
 
@@ -371,6 +381,64 @@ export default function LandingPage() {
                 <p className={styles.workflowDesc}>{step.desc}</p>
               </div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ===== Browser Extension Download Section ===== */}
+      <section id="extension" className={styles.extensionSection}>
+        <div className={styles.container}>
+          <div className={styles.extensionFrame}>
+            <div className={styles.extensionMain}>
+              <div>
+                <div className={styles.eyebrow} style={{ color: "#A3A3A3", marginBottom: 14 }}>
+                  <span className={styles.eyebrowSquare} />
+                  <span>Browser Extension · Free</span>
+                </div>
+                <h2 className={styles.extensionTitle}>
+                  Capture &amp; auto-paste directly inside your AI tabs.
+                </h2>
+                <p className={styles.extensionDesc} style={{ marginTop: 12 }}>
+                  Install the official ContextBridge extension to extract full conversation
+                  history, track uploaded files, and paste continuation prompts in one click.
+                </p>
+              </div>
+
+              <div className={styles.extensionBtnRow}>
+                <a
+                  href={EXTENSION_STORE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={styles.btnSolidWhite}
+                >
+                  <Download size={15} />
+                  <span>Download from Web Store</span>
+                  <ArrowUpRight size={15} color="#D9480F" />
+                </a>
+                <Link
+                  href="/auth/signup"
+                  className={styles.btnOutline}
+                  style={{ background: "transparent", color: "#FFFFFF", borderColor: "#404040" }}
+                >
+                  Open Web Workspace
+                </Link>
+              </div>
+            </div>
+
+            <div className={styles.extensionMetaSide}>
+              <div className={styles.extensionSpecRow}>
+                <span>CHROME WEB STORE</span>
+                <span className={styles.extensionSpecTag}>PUBLISHED</span>
+              </div>
+              <div className={styles.extensionSpecRow}>
+                <span>MANIFEST V3</span>
+                <span style={{ color: "#A3A3A3" }}>HTTPS-ONLY</span>
+              </div>
+              <div className={styles.extensionSpecRow}>
+                <span>SUPPORTED SITES</span>
+                <span style={{ color: "#A3A3A3" }}>4 AI APPS</span>
+              </div>
+            </div>
           </div>
         </div>
       </section>

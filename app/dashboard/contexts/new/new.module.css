@@ -248,8 +248,9 @@
 }
 
 @media (max-width: 768px) {
-  .pageHeader { padding: 20px 20px 18px; }
-  .content { padding: 0 20px 32px; }
+  .pageHeader { padding: 20px 16px 16px; }
+  .content { padding: 0 16px 32px; }
   .providerGrid { gap: 6px; }
   .methodToggle { flex-direction: column; }
+  .formActions { flex-direction: column-reverse; align-items: stretch; }
 }

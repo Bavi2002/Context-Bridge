@@ -125,3 +125,12 @@
 .terms a:hover {
   color: var(--text-primary);
 }
+
+@media (max-width: 480px) {
+  .page {
+    padding: 16px;
+  }
+  .card {
+    padding: 28px 22px;
+  }
+}
